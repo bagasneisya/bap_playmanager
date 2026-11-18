@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "986384699101",
+    "project_id": "bap-playmanager",
+    "storage_bucket": "bap-playmanager.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:986384699101:android:02e07226b0ebc9eab71534",
+        "android_client_info": {
+          "package_name": "com.example.bap_playmanager"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA2y115sFlZC3lblBHOeuiZVr9-eGIK4nY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
