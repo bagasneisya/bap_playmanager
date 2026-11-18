@@ -3,7 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
 
-class DetailTransaksiScreen extends StatelessWidget {
+class DetailTransaksiScreen extends StatefulWidget {
   final Map<String, dynamic> transaction;
 
   const DetailTransaksiScreen({
@@ -11,14 +11,24 @@ class DetailTransaksiScreen extends StatelessWidget {
     required this.transaction,
   });
 
+  @override
+  State<DetailTransaksiScreen> createState() => _DetailTransaksiScreenState();
+}
+
+class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
   SupabaseClient get supabase => Supabase.instance.client;
+
+  Future<String?>? _ktpUrlFuture;
+  Future<String?>? _paymentProofUrlFuture;
+
+  Map<String, dynamic> get transaction => widget.transaction;
 
   String _value(List<String> keys, String fallback) {
     for (final key in keys) {
       final value = transaction[key];
 
       if (value != null && value.toString().trim().isNotEmpty) {
-        return value.toString();
+        return value.toString().trim();
       }
     }
 
@@ -57,7 +67,7 @@ class DetailTransaksiScreen extends StatelessWidget {
   String get customerPhone =>
       _value(['phone', 'no_whatsapp', 'telepon', 'no_hp'], '-');
 
-  String get playStation => _value(['unit', 'nomor_ps', 'ps'], 'PS01');
+  String get playStation => _value(['unit', 'nomor_ps', 'nomor', 'ps'], 'PS01');
 
   String get playStationType =>
       _value(['type', 'jenis_ps', 'jenis'], 'PlayStation');
@@ -74,6 +84,7 @@ class DetailTransaksiScreen extends StatelessWidget {
 
   int get durationHours {
     final raw = _value(['duration', 'durasi_jam', 'durasi'], '2');
+
     return int.tryParse(
           RegExp(r'\d+').firstMatch(raw)?.group(0) ?? '',
         ) ??
@@ -90,7 +101,9 @@ class DetailTransaksiScreen extends StatelessWidget {
       return raw;
     }
 
-    final number = int.tryParse(raw.replaceAll(RegExp(r'[^0-9]'), ''));
+    final number = int.tryParse(
+      raw.replaceAll(RegExp(r'[^0-9]'), ''),
+    );
 
     if (number == null) return raw;
 
@@ -117,27 +130,47 @@ class DetailTransaksiScreen extends StatelessWidget {
   String get paymentMethod =>
       _value(['payment', 'metode_pembayaran', 'metode'], 'Tunai');
 
-  String get transactionId => _value(['id', 'kode_transaksi'], 'TRX-001');
+  String get transactionId => _value(['kode_transaksi', 'id'], 'TRX-001');
 
-  String get transactionStatus => _value(['status'], 'Berlangsung');
+  String get transactionStatus => _value(['status'], 'Status tidak diketahui');
 
   bool get isDana => paymentMethod.toLowerCase().contains('dana');
 
   bool get needsKtp => durationHours > 6;
 
   DateTime? get transactionDateTime {
-    final raw = _value(
-      ['time', 'waktu_mulai', 'waktu'],
-      '',
-    );
+    // Waktu mulai dari database menjadi sumber utama.
+    final mulai = transaction['waktu_mulai'];
 
-    return DateTime.tryParse(raw)?.toLocal();
+    if (mulai != null && mulai.toString().trim().isNotEmpty) {
+      final parsed = DateTime.tryParse(mulai.toString());
+      if (parsed != null) return parsed.toLocal();
+    }
+
+    // Mendukung data yang sudah diformat oleh halaman riwayat.
+    final time = transaction['time']?.toString();
+
+    if (time != null && time.contains('T')) {
+      final parsed = DateTime.tryParse(time);
+      if (parsed != null) return parsed.toLocal();
+    }
+
+    final waktu = transaction['waktu']?.toString();
+
+    if (waktu != null && waktu.contains('T')) {
+      final parsed = DateTime.tryParse(waktu);
+      if (parsed != null) return parsed.toLocal();
+    }
+
+    return null;
   }
 
   String get transactionDate {
-    final raw = _value(['date', 'tanggal'], '');
+    final raw = transaction['date'] ?? transaction['tanggal'];
 
-    if (raw.isNotEmpty) return raw;
+    if (raw != null && raw.toString().trim().isNotEmpty) {
+      return raw.toString();
+    }
 
     final date = transactionDateTime;
     if (date == null) return '-';
@@ -161,35 +194,45 @@ class DetailTransaksiScreen extends StatelessWidget {
   }
 
   String get transactionTime {
-    final raw = _value(['time', 'waktu'], '');
-    if (raw.isNotEmpty && !raw.contains('T')) return raw;
+    // Gunakan waktu yang sudah diformat jika tersedia.
+    final rawTime = transaction['time'] ?? transaction['waktu'];
+
+    if (rawTime != null) {
+      final value = rawTime.toString().trim();
+
+      if (value.isNotEmpty && !value.contains('T')) {
+        return value;
+      }
+    }
 
     final date = transactionDateTime;
     if (date == null) return '-';
 
-    return '${date.hour.toString().padLeft(2, '0')}.'
+    return '${date.hour.toString().padLeft(2, '0')}:'
         '${date.minute.toString().padLeft(2, '0')}';
   }
 
   String get statusLabel {
-    switch (transactionStatus) {
-      case 'Selesai':
-        return 'Selesai';
-      case 'Dibatalkan':
-        return 'Dibatalkan';
-      default:
-        return 'Berlangsung';
-    }
+    final status = transactionStatus.trim();
+
+    if (status.isEmpty) return 'Status tidak diketahui';
+
+    return status;
   }
 
   Color get statusColor {
-    switch (transactionStatus) {
-      case 'Selesai':
+    switch (transactionStatus.toLowerCase()) {
+      case 'selesai':
         return const Color(0xFF35D995);
-      case 'Dibatalkan':
+
+      case 'dibatalkan':
         return const Color(0xFFFF6B6B);
-      default:
+
+      case 'berlangsung':
         return const Color(0xFFFFC857);
+
+      default:
+        return AppColors.muted;
     }
   }
 
@@ -200,7 +243,7 @@ class DetailTransaksiScreen extends StatelessWidget {
 
     final path = evidence['storage_path']?.toString();
 
-    if (path == null || path.isEmpty) return null;
+    if (path == null || path.trim().isEmpty) return null;
 
     final bucket = jenis == 'KTP' ? 'ktp-pelanggan' : 'bukti-pembayaran';
 
@@ -210,6 +253,14 @@ class DetailTransaksiScreen extends StatelessWidget {
       debugPrint('Gagal mengambil bukti $jenis: $e');
       return null;
     }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    _ktpUrlFuture = _getEvidenceUrl('KTP');
+    _paymentProofUrlFuture = _getEvidenceUrl('Bukti Pembayaran');
   }
 
   @override
@@ -250,6 +301,7 @@ class DetailTransaksiScreen extends StatelessWidget {
                   title: 'Bukti Pembayaran',
                   jenis: 'Bukti Pembayaran',
                   available: paymentProofAvailable,
+                  future: _paymentProofUrlFuture,
                 ),
               ],
               if (needsKtp || ktpAvailable) ...[
@@ -258,6 +310,7 @@ class DetailTransaksiScreen extends StatelessWidget {
                   title: 'Dokumen Identitas (KTP)',
                   jenis: 'KTP',
                   available: ktpAvailable,
+                  future: _ktpUrlFuture,
                 ),
               ],
               const SizedBox(height: 16),
@@ -452,6 +505,7 @@ class DetailTransaksiScreen extends StatelessWidget {
     required String title,
     required String jenis,
     required bool available,
+    required Future<String?>? future,
   }) {
     return _sectionCard(
       title: title,
@@ -461,7 +515,7 @@ class DetailTransaksiScreen extends StatelessWidget {
           _buildEvidenceUnavailable(jenis)
         else
           FutureBuilder<String?>(
-            future: _getEvidenceUrl(jenis),
+            future: future,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return _buildEvidenceLoading();
@@ -598,7 +652,7 @@ class DetailTransaksiScreen extends StatelessWidget {
           ),
           SizedBox(height: 5),
           Text(
-            'Periksa lokasi file dan izin akses penyimpanan.',
+            'Periksa nama bucket, lokasi file, dan izin akses penyimpanan.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: AppColors.muted,

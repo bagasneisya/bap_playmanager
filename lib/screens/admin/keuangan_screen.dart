@@ -4,7 +4,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../theme/app_colors.dart';
 
 class KeuanganScreen extends StatefulWidget {
-  const KeuanganScreen({super.key});
+  final ValueChanged<String>? onOpenHistory;
+
+  const KeuanganScreen({
+    super.key,
+    this.onOpenHistory,
+  });
 
   @override
   State<KeuanganScreen> createState() => _KeuanganScreenState();
@@ -13,7 +18,7 @@ class KeuanganScreen extends StatefulWidget {
 class _KeuanganScreenState extends State<KeuanganScreen> {
   final SupabaseClient supabase = Supabase.instance.client;
 
-  String selectedPeriod = 'Hari';
+  String selectedPeriod = 'Semua';
   DateTime selectedDate = DateTime.now();
 
   bool isLoading = true;
@@ -70,6 +75,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   }
 
   bool _isInSelectedPeriod(dynamic value) {
+    if (selectedPeriod == 'Semua') return true;
     if (value == null) return false;
 
     final date = DateTime.tryParse(value.toString())?.toLocal();
@@ -339,6 +345,8 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   }
 
   String _dateLabel(DateTime date) {
+    if (selectedPeriod == 'Semua') return 'Semua Tanggal';
+
     const months = [
       'Januari',
       'Februari',
@@ -398,22 +406,83 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   }
 
   Future<void> _selectDate() async {
-    final picked = await showDatePicker(
+    DateTime temporaryDate = selectedDate;
+
+    final picked = await showModalBottomSheet<DateTime>(
       context: context,
-      initialDate: selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-      helpText: 'Pilih tanggal laporan',
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: AppColors.primary,
-              surface: AppColors.surface,
-              onSurface: AppColors.text,
-            ),
-          ),
-          child: child!,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.muted.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Pilih Tanggal Laporan',
+                        style: TextStyle(
+                          color: AppColors.text,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    CalendarDatePicker(
+                      initialDate: temporaryDate,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2100),
+                      onDateChanged: (date) {
+                        setSheetState(() => temporaryDate = date);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.pop(sheetContext),
+                            child: const Text('Batal'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () => Navigator.pop(
+                              sheetContext,
+                              temporaryDate,
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                            ),
+                            child: const Text('Terapkan'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );
@@ -422,6 +491,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
     setState(() {
       selectedDate = picked;
+      if (selectedPeriod == 'Semua') selectedPeriod = 'Hari';
     });
   }
 
@@ -1290,7 +1360,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   }
 
   Widget _periodSelector() {
-    const periods = ['Hari', 'Minggu', 'Bulan', 'Tahun'];
+    const periods = ['Semua', 'Hari', 'Minggu', 'Bulan', 'Tahun'];
 
     return Container(
       padding: const EdgeInsets.all(4),
@@ -1308,22 +1378,26 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
               onTap: () {
                 setState(() {
                   selectedPeriod = period;
+                  if (period != 'Semua') selectedDate = DateTime.now();
                 });
               },
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.symmetric(vertical: 11),
+                padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 2),
                 decoration: BoxDecoration(
                   color: selected ? AppColors.primary : Colors.transparent,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Center(
-                  child: Text(
-                    period,
-                    style: TextStyle(
-                      color: selected ? Colors.white : AppColors.muted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      period,
+                      style: TextStyle(
+                        color: selected ? Colors.white : AppColors.muted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -1570,7 +1644,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           width: double.infinity,
           height: 48,
           child: TextButton.icon(
-            onPressed: showTransferHistory,
+            onPressed: () => widget.onOpenHistory?.call('Transfer'),
             icon: const Icon(
               Icons.history_rounded,
               size: 18,

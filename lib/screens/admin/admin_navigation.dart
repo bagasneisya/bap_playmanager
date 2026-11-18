@@ -14,17 +14,28 @@ class AdminNavigation extends StatefulWidget {
 
 class _AdminNavigationState extends State<AdminNavigation> {
   int selectedIndex = 0;
+  String historyInitialTab = 'Pelanggan';
 
-  final List<Widget> pages = const [
-    DataPsScreen(),
-    KeuanganScreen(),
-    RiwayatKeuanganScreen(),
-    _AdminPlaceholder(
-      title: 'Akun',
-      subtitle: 'Pengaturan akun Admin BAP PlayManager.',
-      icon: Icons.person_outline_rounded,
-    ),
-  ];
+  void openHistory(String tab) {
+    setState(() {
+      historyInitialTab = tab;
+      selectedIndex = 2;
+    });
+  }
+
+  List<Widget> get pages => [
+        const DataPsScreen(),
+        KeuanganScreen(onOpenHistory: openHistory),
+        RiwayatKeuanganScreen(
+          key: ValueKey(historyInitialTab),
+          initialTab: historyInitialTab,
+        ),
+        const _AdminPlaceholder(
+          title: 'Akun',
+          subtitle: 'Pengaturan akun Admin BAP PlayManager.',
+          icon: Icons.person_outline_rounded,
+        ),
+      ];
 
   final List<IconData> navigationIcons = const [
     Icons.sports_esports_outlined,
