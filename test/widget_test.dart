@@ -23,7 +23,7 @@ void main() {
 
     // Memastikan informasi versi muncul
     expect(
-      find.text('BAP PlayManager • Versi 1.0.0'),
+      find.text('© BAP PlayManager • Versi 1.0.0'),
       findsOneWidget,
     );
   });

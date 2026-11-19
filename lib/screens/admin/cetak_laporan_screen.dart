@@ -1,8 +1,8 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:excel/excel.dart' hide Border;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -80,14 +80,32 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
 
   Future<Uint8List> _createPdf() async {
     final d = widget.data;
+    final logoData = await rootBundle.load('assets/img/logo1.png');
+    final logoImage = pw.MemoryImage(
+      logoData.buffer.asUint8List(
+        logoData.offsetInBytes,
+        logoData.lengthInBytes,
+      ),
+    );
     final doc = pw.Document();
     doc.addPage(pw.Page(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(34),
       build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
         pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-          pw.Container(width: 48, height: 48, decoration: pw.BoxDecoration(color: PdfColor.fromHex('#07172B'), borderRadius: pw.BorderRadius.circular(9)), child: pw.Center(child: pw.Text('BAP', style: pw.TextStyle(color: PdfColors.white, fontSize: 17, fontWeight: pw.FontWeight.bold)))),
-          pw.Text('BAP PLAYMANAGER', style: pw.TextStyle(color: PdfColor.fromHex('#087DFF'), fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(
+            width: 112,
+            height: 50,
+            child: pw.Image(logoImage, fit: pw.BoxFit.contain),
+          ),
+          pw.Text(
+            'LAPORAN INTERNAL',
+            style: pw.TextStyle(
+              color: PdfColor.fromHex('#087DFF'),
+              fontWeight: pw.FontWeight.bold,
+              fontSize: 9,
+            ),
+          ),
         ]),
         pw.SizedBox(height: 16),
         pw.Container(height: 2, color: PdfColor.fromHex('#087DFF')),
@@ -209,13 +227,39 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
             Text('Cetak laporan', style: TextStyle(color: AppColors.text, fontSize: 21, fontWeight: FontWeight.bold)),
             SizedBox(height: 4), Text('Pratinjau laporan keuangan rental.', style: TextStyle(color: AppColors.muted, fontSize: 11)),
           ])),
-          const Text('ADMIN', style: TextStyle(color: AppColors.cyan, fontSize: 10, fontWeight: FontWeight.bold)),
         ])),
         Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 18), children: [
           Row(children: [Expanded(child: Text(d.periode, style: const TextStyle(color: AppColors.muted, fontSize: 10))), const Text('Pratinjau · A4', style: TextStyle(color: AppColors.cyan, fontSize: 10))]),
           const SizedBox(height: 8),
           Container(padding: const EdgeInsets.all(17), decoration: BoxDecoration(color: const Color(0xFFF4F7FC), borderRadius: BorderRadius.circular(9), border: Border.all(color: AppColors.cyan, width: 1.5)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Container(width: 42, height: 42, decoration: BoxDecoration(color: const Color(0xFF07172B), borderRadius: BorderRadius.circular(9)), child: const Center(child: Text('BAP', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)))), const Icon(Icons.sports_esports_outlined, color: AppColors.primary)]),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Image.asset(
+                  'assets/img/logo1.png',
+                  width: 112,
+                  height: 50,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    width: 52,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF07172B),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'BAP',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const Icon(Icons.sports_esports_outlined, color: AppColors.primary),
+              ],
+            ),
             const SizedBox(height: 14), const Divider(color: AppColors.primary, thickness: 2),
             const Text('Laporan Keuangan Rental', style: TextStyle(color: Color(0xFF14243B), fontSize: 17, fontWeight: FontWeight.w600)),
             const SizedBox(height: 5),

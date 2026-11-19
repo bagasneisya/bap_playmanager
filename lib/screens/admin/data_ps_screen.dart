@@ -129,10 +129,12 @@ class _DataPsScreenState extends State<DataPsScreen> {
     final editing = unit != null;
     final nameController =
         TextEditingController(text: unit?['nomor']?.toString() ?? '');
-    String selectedType = unit?['jenis']?.toString() ?? 'PS3';
+    final typeController = TextEditingController(
+      text: unit?['jenis']?.toString() ?? 'PS3',
+    );
     bool saving = false;
 
-    await showModalBottomSheet<void>(
+    final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -194,23 +196,17 @@ class _DataPsScreenState extends State<DataPsScreen> {
                         const SizedBox(height: 14),
                         _label('Tipe PlayStation'),
                         const SizedBox(height: 7),
-                        DropdownButtonFormField<String>(
-                          initialValue: selectedType,
-                          dropdownColor: AppColors.surfaceLight,
+                        TextField(
+                          controller: typeController,
+                          textCapitalization: TextCapitalization.characters,
                           style: const TextStyle(
-                              color: AppColors.text, fontSize: 12),
-                          decoration: _decoration(),
-                          icon: const Icon(Icons.keyboard_arrow_down,
-                              color: AppColors.muted, size: 18),
-                          items: const [
-                            DropdownMenuItem(value: 'PS3', child: Text('PS3')),
-                            DropdownMenuItem(value: 'PS4', child: Text('PS4')),
-                          ],
-                          onChanged: (v) {
-                            if (v != null) {
-                              setSheetState(() => selectedType = v);
-                            }
-                          },
+                            color: AppColors.text,
+                            fontSize: 12,
+                          ),
+                          decoration: _decoration(
+                            hint: 'Contoh: PS3 Slim, PS4 Pro, PS5',
+                          ),
+                          onChanged: (_) => setSheetState(() {}),
                         ),
                         const SizedBox(height: 20),
                         const Text(
@@ -230,13 +226,20 @@ class _DataPsScreenState extends State<DataPsScreen> {
                               height: 1.4),
                         ),
                         const SizedBox(height: 12),
-                        _tariffEditorPreview(selectedType, sheetContext),
+                        _tariffEditorPreview(typeController.text.trim().toUpperCase(), sheetContext, () => setSheetState(() {})),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
-                          onPressed: () => _openTariffEditor(
-                            jenisPs: selectedType,
-                            onChanged: loadData,
-                          ),
+                          onPressed: typeController.text.trim().isEmpty
+                              ? null
+                              : () => _openTariffEditor(
+                                    jenisPs: typeController.text.trim().toUpperCase(),
+                                    onChanged: () async {
+                                      await loadData();
+                                      if (sheetContext.mounted) {
+                                        setSheetState(() {});
+                                      }
+                                    },
+                                  ),
                           icon: const Icon(Icons.add, size: 17),
                           label: const Text('Tambah / Kelola Paket'),
                           style: OutlinedButton.styleFrom(
@@ -315,11 +318,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                               !sheetContext.mounted) {
                                             return;
                                           }
-                                          Navigator.pop(sheetContext);
-                                          await loadData();
-                                          if (mounted) {
-                                            message('Unit berhasil dihapus.');
-                                          }
+                                          Navigator.pop(sheetContext, 'deleted');
                                         } on PostgrestException catch (e) {
                                           if (!sheetContext.mounted) {
                                             return;
@@ -381,6 +380,13 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                         );
                                         return;
                                       }
+                                      final type = typeController.text.trim().toUpperCase();
+                                      if (type.isEmpty) {
+                                        ScaffoldMessenger.of(sheetContext).showSnackBar(
+                                          const SnackBar(content: Text('Tipe PlayStation wajib diisi.')),
+                                        );
+                                        return;
+                                      }
                                       final duplicate = units.any((u) =>
                                           (u['nomor'] ?? '')
                                                   .toString()
@@ -401,26 +407,19 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                         if (editing) {
                                           await supabase.from('ps').update({
                                             'nomor': name,
-                                            'jenis': selectedType,
+                                            'jenis': type,
                                           }).eq('id', unit['id']);
                                         } else {
                                           await supabase.from('ps').insert({
                                             'nomor': name,
-                                            'jenis': selectedType,
+                                            'jenis': type,
                                             'status': 'Tersedia',
                                           });
                                         }
                                         if (!mounted || !sheetContext.mounted) {
                                           return;
                                         }
-                                        Navigator.pop(sheetContext);
-                                        await loadData();
-                                        if (!mounted) {
-                                          return;
-                                        }
-                                        message(editing
-                                            ? 'Data unit berhasil diperbarui.'
-                                            : 'Unit PS berhasil ditambahkan.');
+                                        Navigator.pop(sheetContext, 'saved');
                                       } on PostgrestException catch (e) {
                                         if (!sheetContext.mounted) {
                                           return;
@@ -468,9 +467,22 @@ class _DataPsScreenState extends State<DataPsScreen> {
       ),
     );
     nameController.dispose();
+    typeController.dispose();
+
+    if (result != null && mounted) {
+      await loadData();
+      if (!mounted) return;
+      if (result == 'deleted') {
+        message('Unit berhasil dihapus.');
+      } else {
+        message(editing
+            ? 'Data unit berhasil diperbarui.'
+            : 'Unit PS berhasil ditambahkan.');
+      }
+    }
   }
 
-  Widget _tariffEditorPreview(String type, BuildContext sheetContext) {
+  Widget _tariffEditorPreview(String type, BuildContext sheetContext, VoidCallback refreshSheet) {
     final list = tariffsFor(type);
     if (list.isEmpty) {
       return Container(
@@ -498,7 +510,10 @@ class _DataPsScreenState extends State<DataPsScreen> {
                         () => _openTariffEditor(
                               jenisPs: type,
                               tarif: t,
-                              onChanged: loadData,
+                              onChanged: () async {
+                                await loadData();
+                                if (sheetContext.mounted) refreshSheet();
+                              },
                             )),
                   ],
                 ),
@@ -513,28 +528,43 @@ class _DataPsScreenState extends State<DataPsScreen> {
     required Future<void> Function() onChanged,
   }) async {
     final editing = tarif != null;
-    final duration =
-        TextEditingController(text: editing ? '${tarif['durasi_jam']}' : '');
-    final price =
-        TextEditingController(text: editing ? '${tarif['harga']}' : '');
+    final typeController = TextEditingController(text: jenisPs);
+    final duration = TextEditingController(
+      text: editing ? '${tarif['durasi_jam']}' : '',
+    );
+    final price = TextEditingController(
+      text: editing ? '${tarif['harga']}' : '',
+    );
     final bonus = TextEditingController(
-        text: editing ? '${tarif['bonus_menit'] ?? 0}' : '0');
+      text: editing ? '${tarif['bonus_menit'] ?? 0}' : '0',
+    );
     bool saving = false;
 
-    await showDialog<void>(
+    final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           backgroundColor: AppColors.surface,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(editing ? 'Edit Paket' : 'Tambah Paket',
-              style: const TextStyle(color: AppColors.text, fontSize: 16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          title: Text(
+            editing ? 'Edit Paket' : 'Tambah Paket',
+            style: const TextStyle(color: AppColors.text, fontSize: 16),
+          ),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _label('Tipe PlayStation: $jenisPs'),
+                TextField(
+                  controller: typeController,
+                  readOnly: true,
+                  style: const TextStyle(color: AppColors.text, fontSize: 12),
+                  decoration: _decoration(
+                    label: 'Tipe PlayStation',
+                    hint: 'Contoh: PS3 Slim, PS4 Pro, PS5',
+                  ),
+                ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: duration,
@@ -558,7 +588,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Paket ini disimpan sebagai tarif Di Tempat dan dipakai semua unit dengan tipe yang sama.',
+                  'Paket ini disimpan sebagai tarif Di Tempat dan digunakan oleh semua unit dengan tipe yang sama.',
                   style: TextStyle(color: AppColors.muted, fontSize: 10),
                 ),
               ],
@@ -576,88 +606,71 @@ class _DataPsScreenState extends State<DataPsScreen> {
                               .from('tarif_sewa')
                               .delete()
                               .eq('id', tarif['id']);
-                          if (!dialogContext.mounted) {
-                            return;
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext, true);
                           }
-                          Navigator.pop(dialogContext);
-                          await onChanged();
-                        } catch (e) {
-                          if (!dialogContext.mounted) {
-                            return;
-                          }
+                        } on PostgrestException catch (e) {
+                          if (!dialogContext.mounted) return;
                           setDialogState(() => saving = false);
                           ScaffoldMessenger.of(dialogContext).showSnackBar(
-                            SnackBar(
-                                content: Text('Gagal menghapus paket: $e')),
+                            SnackBar(content: Text('Gagal menghapus paket: ${e.message}')),
+                          );
+                        } catch (e) {
+                          if (!dialogContext.mounted) return;
+                          setDialogState(() => saving = false);
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            SnackBar(content: Text('Gagal menghapus paket: $e')),
                           );
                         }
                       },
-                child: const Text('Hapus',
-                    style: TextStyle(color: AppColors.danger)),
+                child: const Text('Hapus', style: TextStyle(color: AppColors.danger)),
               ),
             TextButton(
-              onPressed: saving ? null : () => Navigator.pop(dialogContext),
-              child:
-                  const Text('Batal', style: TextStyle(color: AppColors.muted)),
+              onPressed: saving ? null : () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal', style: TextStyle(color: AppColors.muted)),
             ),
             ElevatedButton(
               onPressed: saving
                   ? null
                   : () async {
+                      final type = typeController.text.trim().toUpperCase();
                       final d = int.tryParse(duration.text.trim());
                       final h = int.tryParse(price.text.trim());
                       final b = int.tryParse(bonus.text.trim());
-                      if (d == null ||
-                          d <= 0 ||
-                          h == null ||
-                          h < 0 ||
-                          b == null ||
-                          b < 0) {
+                      if (type.isEmpty || d == null || d <= 0 || h == null || h < 0 || b == null || b < 0) {
                         ScaffoldMessenger.of(dialogContext).showSnackBar(
                           const SnackBar(
-                              content: Text(
-                                  'Isi durasi, harga, dan bonus dengan angka yang valid.')),
+                            content: Text('Isi tipe PS, durasi, harga, dan bonus dengan benar.'),
+                          ),
                         );
                         return;
                       }
                       setDialogState(() => saving = true);
                       try {
-                        final data = {
-                          'jenis_ps': jenisPs,
+                        final data = <String, dynamic>{
+                          'jenis_ps': type,
                           'jenis_sewa': 'Di Tempat',
                           'durasi_jam': d,
                           'harga': h,
                           'bonus_menit': b,
-                          'updated_at':
-                              DateTime.now().toUtc().toIso8601String(),
+                          'updated_at': DateTime.now().toUtc().toIso8601String(),
                         };
                         if (editing) {
-                          await supabase
-                              .from('tarif_sewa')
-                              .update(data)
-                              .eq('id', tarif['id']);
+                          await supabase.from('tarif_sewa').update(data).eq('id', tarif['id']);
                         } else {
                           await supabase.from('tarif_sewa').insert(data);
                         }
-                        if (!dialogContext.mounted) {
-                          return;
+                        if (dialogContext.mounted) {
+                          Navigator.pop(dialogContext, true);
                         }
-                        Navigator.pop(dialogContext);
-                        await onChanged();
                       } on PostgrestException catch (e) {
-                        if (!dialogContext.mounted) {
-                          return;
-                        }
+                        if (!dialogContext.mounted) return;
                         setDialogState(() => saving = false);
                         ScaffoldMessenger.of(dialogContext).showSnackBar(
-                          SnackBar(
-                              content:
-                                  Text('Gagal menyimpan paket: ${e.message}')),
+                          SnackBar(content: Text('Gagal menyimpan paket: ${e.message}')),
                         );
                       } catch (e) {
-                        if (!dialogContext.mounted) {
-                          return;
-                        }
+                        if (!dialogContext.mounted) return;
                         setDialogState(() => saving = false);
                         ScaffoldMessenger.of(dialogContext).showSnackBar(
                           SnackBar(content: Text('Terjadi kesalahan: $e')),
@@ -665,23 +678,34 @@ class _DataPsScreenState extends State<DataPsScreen> {
                       }
                     },
               style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white),
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+              ),
               child: saving
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white))
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
                   : Text(editing ? 'Simpan' : 'Tambah'),
             ),
           ],
         ),
       ),
     );
+
+    typeController.dispose();
     duration.dispose();
     price.dispose();
     bonus.dispose();
+
+    // Refresh hanya setelah route dialog benar-benar selesai ditutup.
+    if (saved == true && mounted) {
+      await onChanged();
+      if (mounted) {
+        message(editing ? 'Paket berhasil diperbarui.' : 'Paket berhasil disimpan.');
+      }
+    }
   }
 
   Future<void> deleteUnit(Map<String, dynamic> unit) async {
@@ -903,36 +927,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
         children: [
           Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 9, 16, 10),
-                child: Row(
-                  children: [
-                    Image.asset(
-                      'assets/img/logo1.png',
-                      width: 74,
-                      height: 29,
-                      fit: BoxFit.contain,
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 9, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceLight,
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                      child: const Text(
-                        'ADMIN',
-                        style: TextStyle(
-                          color: AppColors.cyan,
-                          fontSize: 8,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: Align(

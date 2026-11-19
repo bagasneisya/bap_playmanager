@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 import 'data_ps_screen.dart';
+import 'akun_admin_screen.dart';
 import 'cetak_laporan_screen.dart';
 import 'keuangan_screen.dart';
 import 'riwayat_keuangan_screen.dart';
@@ -48,11 +49,7 @@ class _AdminNavigationState extends State<AdminNavigation> {
           key: ValueKey(historyInitialTab),
           initialTab: historyInitialTab,
         ),
-        const _AdminPlaceholder(
-          title: 'Akun',
-          subtitle: 'Pengaturan akun Admin BAP PlayManager.',
-          icon: Icons.person_outline_rounded,
-        ),
+        const AkunAdminScreen(),
       ];
 
   final List<IconData> navigationIcons = const [
@@ -69,13 +66,59 @@ class _AdminNavigationState extends State<AdminNavigation> {
     'Akun',
   ];
 
+  Widget _buildAdminHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 7, 16, 8),
+      child: Row(
+        children: [
+          Image.asset(
+            'assets/img/logo1.png',
+            width: 116,
+            height: 48,
+            fit: BoxFit.contain,
+          ),
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceLight,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: AppColors.border.withValues(alpha: 0.75),
+              ),
+            ),
+            child: const Text(
+              'ADMIN',
+              style: TextStyle(
+                color: AppColors.cyan,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.7,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: IndexedStack(
-        index: selectedIndex,
-        children: pages,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          children: [
+            _buildAdminHeader(),
+            Expanded(
+              child: IndexedStack(
+                index: selectedIndex,
+                children: pages,
+              ),
+            ),
+          ],
+        ),
       ),
       bottomNavigationBar: SafeArea(
         top: false,
@@ -131,58 +174,6 @@ class _AdminNavigationState extends State<AdminNavigation> {
                 ),
               );
             }),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AdminPlaceholder extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-
-  const _AdminPlaceholder({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                color: AppColors.primary,
-                size: 54,
-              ),
-              const SizedBox(height: 18),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontSize: 23,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 9),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 13,
-                  height: 1.5,
-                ),
-              ),
-            ],
           ),
         ),
       ),

@@ -1,11 +1,11 @@
 {
-    "name": "bap_playmanager",
-    "short_name": "bap_playmanager",
+    "name": "BAP PlayManager",
+    "short_name": "BAP PlayManager",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "BAP PlayManager",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

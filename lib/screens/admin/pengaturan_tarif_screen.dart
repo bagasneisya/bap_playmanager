@@ -60,6 +60,7 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+
   }
 
   // Format angka menjadi format Rupiah.
@@ -90,13 +91,15 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
       text: sedangEdit ? tarif['bonus_menit'].toString() : '0',
     );
 
-    String jenisPs = sedangEdit ? tarif['jenis_ps'] : 'PS3';
+    final jenisPsController = TextEditingController(
+      text: sedangEdit ? tarif['jenis_ps'].toString() : 'PS3',
+    );
 
     String jenisSewa = sedangEdit ? tarif['jenis_sewa'] : 'Di Tempat';
 
     final formKey = GlobalKey<FormState>();
 
-    await showDialog(
+    final berhasil = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
@@ -122,29 +125,17 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
                         style: TextStyle(color: AppColors.muted),
                       ),
                       const SizedBox(height: 8),
-                      DropdownButtonFormField<String>(
-                        initialValue: jenisPs,
-                        dropdownColor: AppColors.surface,
+                      TextFormField(
+                        controller: jenisPsController,
+                        textCapitalization: TextCapitalization.characters,
                         decoration: const InputDecoration(
+                          labelText: 'Tipe PlayStation',
+                          hintText: 'Contoh: PS3 Slim, PS4 Pro, PS5',
                           border: OutlineInputBorder(),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'PS3',
-                            child: Text('PS3'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'PS4',
-                            child: Text('PS4'),
-                          ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) {
-                            setDialogState(() {
-                              jenisPs = value;
-                            });
-                          }
-                        },
+                        validator: (value) => value == null || value.trim().isEmpty
+                            ? 'Tipe PlayStation wajib diisi'
+                            : null,
                       ),
                       const SizedBox(height: 16),
                       Text(
@@ -268,7 +259,7 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
 
                           try {
                             final data = {
-                              'jenis_ps': jenisPs,
+                              'jenis_ps': jenisPsController.text.trim().toUpperCase(),
                               'jenis_sewa': jenisSewa,
                               'durasi_jam': durasi,
                               'harga': harga,
@@ -291,29 +282,20 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
                               return;
                             }
 
-                            Navigator.pop(dialogContext);
-
-                            tampilkanPesan(
-                              sedangEdit
-                                  ? 'Tarif berhasil diperbarui.'
-                                  : 'Tarif berhasil ditambahkan.',
-                            );
-
-                            await ambilTarif();
+                            if (mounted) setState(() => isSaving = false);
+                            Navigator.pop(dialogContext, true);
                           } on PostgrestException catch (e) {
                             if (!mounted) return;
+                            setState(() => isSaving = false);
 
                             tampilkanPesan(
                               'Gagal menyimpan tarif: ${e.message}',
                             );
                           } catch (e) {
                             if (!mounted) return;
+                            setState(() => isSaving = false);
 
                             tampilkanPesan('Terjadi kesalahan: $e');
-                          } finally {
-                            if (mounted) {
-                              setState(() => isSaving = false);
-                            }
                           }
                         },
                   style: ElevatedButton.styleFrom(
@@ -338,9 +320,19 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
       },
     );
 
+    jenisPsController.dispose();
     durasiController.dispose();
     hargaController.dispose();
     bonusController.dispose();
+
+    if (berhasil == true && mounted) {
+      await ambilTarif();
+      if (mounted) {
+        tampilkanPesan(
+          sedangEdit ? 'Tarif berhasil diperbarui.' : 'Tarif berhasil ditambahkan.',
+        );
+      }
+    }
   }
 
   // Menghapus tarif dari Supabase.

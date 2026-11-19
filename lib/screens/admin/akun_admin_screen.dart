@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
+import '../../services/supabase_services.dart';
+import '../login_screen.dart';
 
 class AkunAdminScreen extends StatefulWidget {
   const AkunAdminScreen({super.key});
@@ -20,6 +23,10 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
 
   final TextEditingController konfirmasiPasswordController =
       TextEditingController();
+
+  String get emailAktif => Supabase.instance.client.auth.currentUser?.email ?? 'Email tidak tersedia';
+
+  bool sedangMenyimpan = false;
 
   bool obscurePasswordLama = true;
   bool obscurePasswordBaru = true;
@@ -57,10 +64,106 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
     );
   }
 
-  void simpanPerubahan() {
-    showMessage(
-      'Fitur perubahan akun akan dihubungkan ke Supabase.',
-    );
+  Future<void> simpanPerubahan() async {
+    if (sedangMenyimpan) return;
+
+    final emailLama = emailLamaController.text.trim();
+    final passwordLama = passwordLamaController.text;
+    final emailBaru = emailBaruController.text.trim();
+    final passwordBaru = passwordBaruController.text;
+    final konfirmasiPassword = konfirmasiPasswordController.text;
+
+    final user = SupabaseService.currentUser;
+    if (user == null || user.email == null) {
+      showMessage('Sesi Admin tidak ditemukan. Silakan login kembali.');
+      return;
+    }
+
+    if (emailLama.isEmpty || passwordLama.isEmpty) {
+      showMessage('Email lama dan password lama wajib diisi.');
+      return;
+    }
+
+    if (emailLama.toLowerCase() != user.email!.toLowerCase()) {
+      showMessage('Email lama tidak sesuai dengan akun yang sedang login.');
+      return;
+    }
+
+    if (emailBaru.isEmpty && passwordBaru.isEmpty) {
+      showMessage('Masukkan email baru atau password baru.');
+      return;
+    }
+
+    if (emailBaru.isNotEmpty &&
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(emailBaru)) {
+      showMessage('Format email baru tidak valid.');
+      return;
+    }
+
+    if (passwordBaru.isNotEmpty) {
+      if (passwordBaru.length < 8 ||
+          !RegExp(r'[A-Za-z]').hasMatch(passwordBaru) ||
+          !RegExp(r'[0-9]').hasMatch(passwordBaru)) {
+        showMessage('Password baru minimal 8 karakter dan harus mengandung huruf serta angka.');
+        return;
+      }
+      if (passwordBaru != konfirmasiPassword) {
+        showMessage('Konfirmasi password baru tidak cocok.');
+        return;
+      }
+    }
+
+    setState(() => sedangMenyimpan = true);
+    FocusScope.of(context).unfocus();
+
+    try {
+      // Verifikasi ulang kredensial akun yang sedang aktif.
+      await SupabaseService.client.auth.signInWithPassword(
+        email: emailLama,
+        password: passwordLama,
+      );
+
+      await SupabaseService.client.auth.updateUser(
+        UserAttributes(
+          email: emailBaru.isEmpty ? null : emailBaru,
+          password: passwordBaru.isEmpty ? null : passwordBaru,
+        ),
+      );
+
+      if (!mounted) return;
+      resetForm();
+      showMessage(
+        emailBaru.isNotEmpty
+            ? 'Permintaan perubahan akun berhasil dikirim. Periksa email untuk konfirmasi alamat baru jika diminta Supabase.'
+            : 'Password Admin berhasil diperbarui.',
+      );
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      showMessage(_pesanAuth(error));
+    } catch (error) {
+      debugPrint('Gagal memperbarui akun Admin: $error');
+      if (!mounted) return;
+      showMessage('Perubahan akun gagal. Periksa koneksi dan konfigurasi Supabase.');
+    } finally {
+      if (mounted) setState(() => sedangMenyimpan = false);
+    }
+  }
+
+  String _pesanAuth(AuthException error) {
+    final message = error.message.toLowerCase();
+    if (message.contains('invalid login credentials')) {
+      return 'Email lama atau password lama salah.';
+    }
+    if (message.contains('already') && message.contains('registered')) {
+      return 'Email baru sudah digunakan akun lain.';
+    }
+    if (message.contains('password')) {
+      return 'Password tidak memenuhi ketentuan Supabase.';
+    }
+    if (message.contains('email')) {
+      return 'Email tidak dapat diperbarui. Periksa alamat email baru.';
+    }
+    return 'Gagal memperbarui akun: ${error.message}';
   }
 
   void konfirmasiLogout() {
@@ -86,11 +189,19 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
               ),
             ),
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(dialogContext);
-                showMessage(
-                  'Fitur logout akan dihubungkan ke Supabase.',
-                );
+                try {
+                  await SupabaseService.logout();
+                  if (!mounted) return;
+                  Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+                    MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    (route) => false,
+                  );
+                } catch (error) {
+                  debugPrint('Logout Admin gagal: $error');
+                  showMessage('Logout gagal. Silakan coba lagi.');
+                }
               },
               child: const Text(
                 'Logout',
@@ -139,41 +250,10 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
   }
 
   Widget _buildHeader() {
-    return Column(
+    return const Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Image.asset(
-              'assets/img/logo1.png',
-              width: 48,
-              height: 39,
-              fit: BoxFit.contain,
-            ),
-            const Spacer(),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 5,
-              ),
-              decoration: BoxDecoration(
-                color: const Color(0xFF10345D),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text(
-                'ADMIN',
-                style: TextStyle(
-                  color: Color(0xFF00D9FF),
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        const Text(
+        Text(
           'Akun Admin',
           style: TextStyle(
             color: Color(0xFFF1F5F9),
@@ -181,8 +261,8 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
             fontWeight: FontWeight.w800,
           ),
         ),
-        const SizedBox(height: 4),
-        const Text(
+        SizedBox(height: 4),
+        Text(
           'Kelola identitas dan keamanan akun Anda.',
           style: TextStyle(
             color: Color(0xFF8498B3),
@@ -215,22 +295,22 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
             size: 22,
           ),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'admin.bap@gmail.com',
+                  emailAktif,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: const TextStyle(
                     color: Color(0xFFE8EEF7),
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(height: 4),
-                Text(
+                const SizedBox(height: 4),
+                const Text(
                   'Akun Admin · BAP PlayManager',
                   style: TextStyle(
                     color: Color(0xFF8498B3),
@@ -525,14 +605,20 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
           child: SizedBox(
             height: 40,
             child: ElevatedButton.icon(
-              onPressed: simpanPerubahan,
-              icon: const Icon(
-                Icons.check_rounded,
-                size: 14,
-              ),
-              label: const Text(
-                'Simpan',
-                style: TextStyle(
+              onPressed: sedangMenyimpan ? null : simpanPerubahan,
+              icon: sedangMenyimpan
+                  ? const SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.check_rounded, size: 14),
+              label: Text(
+                sedangMenyimpan ? 'Menyimpan...' : 'Simpan',
+                style: const TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                 ),

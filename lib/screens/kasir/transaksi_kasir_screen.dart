@@ -105,6 +105,13 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     return null;
   }
 
+  List<String> get availablePsTypes => daftarUnit
+      .map((unit) => unit['jenis']?.toString().trim() ?? '')
+      .where((type) => type.isNotEmpty)
+      .toSet()
+      .toList()
+    ..sort();
+
   @override
   void initState() {
     super.initState();
@@ -151,9 +158,16 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         daftarUnit = units;
         daftarTarif = tariffs;
 
-        if (!units.any((unit) => unit['jenis'] == selectedPs) &&
-            units.any((unit) => unit['jenis'] == 'PS4')) {
-          selectedPs = 'PS4';
+        final availableTypes = units
+            .map((unit) => unit['jenis']?.toString().trim())
+            .where((type) => type != null && type.isNotEmpty)
+            .cast<String>()
+            .toSet()
+            .toList()
+          ..sort();
+
+        if (availableTypes.isNotEmpty && !availableTypes.contains(selectedPs)) {
+          selectedPs = availableTypes.first;
         }
 
         _syncSelectedUnit();
@@ -876,37 +890,78 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
               // JENIS PLAYSTATION
               _sectionTitle('Pilih Jenis PlayStation'),
 
-              Row(
-                children: [
-                  _selectCard(
-                    title: 'PlayStation 3',
-                    subtitle: 'PS3',
-                    icon: Icons.sports_esports_rounded,
-                    selected: selectedPs == 'PS3',
-                    onTap: () {
-                      setState(() {
-                        selectedPs = 'PS3';
-                        _syncSelectedUnit();
-                        _syncSelectedDuration();
-                      });
+              if (availablePsTypes.isEmpty)
+                const Text(
+                  'Belum ada tipe PS yang tersedia. Tambahkan unit melalui menu Admin.',
+                  style: TextStyle(color: AppColors.warning, fontSize: 11),
+                )
+              else
+                SizedBox(
+                  height: 100,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: availablePsTypes.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 10),
+                    itemBuilder: (context, index) {
+                      final type = availablePsTypes[index];
+                      final selected = selectedPs == type;
+                      return InkWell(
+                        onTap: transaksiTersimpanId != null || isSaving
+                            ? null
+                            : () {
+                                setState(() {
+                                  selectedPs = type;
+                                  _syncSelectedUnit();
+                                  _syncSelectedDuration();
+                                });
+                              },
+                        borderRadius: BorderRadius.circular(12),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: 150,
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? AppColors.primary.withValues(alpha: 0.12)
+                                : AppColors.surface,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: selected ? AppColors.primary : AppColors.border,
+                              width: selected ? 1.3 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.sports_esports_rounded,
+                                color: selected ? AppColors.primary : AppColors.muted,
+                                size: 22,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                type,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.text,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${daftarUnit.where((unit) => unit['jenis'] == type).length} unit tersedia',
+                                style: const TextStyle(color: AppColors.muted, fontSize: 10),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
                     },
                   ),
-                  const SizedBox(width: 12),
-                  _selectCard(
-                    title: 'PlayStation 4',
-                    subtitle: 'PS4',
-                    icon: Icons.sports_esports_rounded,
-                    selected: selectedPs == 'PS4',
-                    onTap: () {
-                      setState(() {
-                        selectedPs = 'PS4';
-                        _syncSelectedUnit();
-                        _syncSelectedDuration();
-                      });
-                    },
-                  ),
-                ],
-              ),
+                ),
 
               const SizedBox(height: 17),
 
