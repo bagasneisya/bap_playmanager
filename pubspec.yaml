@@ -1,8 +1,6 @@
-
 name: bap_playmanager
 description: Aplikasi manajemen rental PlayStation BAP PlayManager.
 publish_to: 'none'
-
 version: 1.0.0+1
 
 environment:
@@ -11,32 +9,26 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.18.3
   image_picker: ^1.2.4
-
-  # Sistem alarm dan notifikasi lokal Android
   flutter_local_notifications: ^19.5.0
-
-  # Pengaturan zona waktu alarm
   timezone: ^0.10.1
-
-  # Penyimpanan lokal sederhana
   shared_preferences: ^2.5.5
-
-  # Firebase dan notifikasi push
   firebase_core: ^5.1.0
   firebase_messaging: ^17.0.1
+  pdf: ^3.11.3
+  printing: ^5.14.2
+  excel: ^4.0.6
+  path_provider: ^2.1.5
+  share_plus: ^12.0.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
   flutter_lints: ^5.0.0
 
 flutter:
   uses-material-design: true
-
   assets:
-    - assets/img/
+    - assets/img/logo1.png

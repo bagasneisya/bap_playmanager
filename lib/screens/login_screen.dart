@@ -279,8 +279,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             Center(
                               child: Image.asset(
                                 'assets/img/logo1.png',
-                                width: 190,
-                                height: 115,
+                                width: 180,
+                                height: 180,
                                 fit: BoxFit.contain,
                               ),
                             ),

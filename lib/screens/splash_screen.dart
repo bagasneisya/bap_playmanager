@@ -148,8 +148,8 @@ class _SplashScreenState extends State<SplashScreen> {
                   const Spacer(),
                   Image.asset(
                     'assets/img/logo1.png',
-                    width: 190,
-                    height: 130,
+                    width: 180,
+                    height: 180,
                     fit: BoxFit.contain,
                   ),
                   const SizedBox(height: 28),

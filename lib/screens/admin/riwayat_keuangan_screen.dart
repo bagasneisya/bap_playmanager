@@ -139,19 +139,17 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       final results = await Future.wait([
         supabase.from('transaksi').select('''
           *,
-          pelanggan(nama),
+          pelanggan(nama, no_whatsapp),
           ps(nomor, jenis),
           bukti_penyewaan(jenis_bukti, storage_path)
         ''').order('waktu_mulai', ascending: false),
         supabase
             .from('pengeluaran')
             .select()
-            .order('tanggal_transaksi', ascending: false)
             .order('created_at', ascending: false),
         supabase
             .from('transfer_saldo')
             .select()
-            .order('tanggal_transaksi', ascending: false)
             .order('created_at', ascending: false),
       ]);
 
@@ -183,7 +181,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
           // Data pelanggan
           'name': customer['nama'] ?? 'Pelanggan',
-          'phone': '-',
+          'phone': customer['no_whatsapp'] ?? '-',
 
           // Identitas transaksi
           'id': row['kode_transaksi'] ?? row['id'].toString(),
@@ -220,7 +218,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           'title': row['keterangan'] ?? '-',
           'payment': row['sumber_saldo'] ?? '-',
           'amount': toInt(row['nominal']),
-          'date': formatDate(row['tanggal_transaksi'] ?? row['created_at']),
+          'date': formatDate(row['created_at']),
           'time': formatTime(row['created_at']),
         };
       }).toList();
@@ -232,7 +230,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           'to': row['tujuan_saldo'] ?? '-',
           'amount': toInt(row['nominal']),
           'description': row['keterangan'] ?? 'Transfer saldo',
-          'date': formatDate(row['tanggal_transaksi'] ?? row['created_at']),
+          'date': formatDate(row['created_at']),
           'time': formatTime(row['created_at']),
         };
       }).toList();
@@ -530,7 +528,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
     final amountController = TextEditingController();
 
     String payment = 'Tunai';
-    DateTime expenseDate = DateTime.now();
     bool isSaving = false;
 
     showModalBottomSheet(
@@ -631,61 +628,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                       }).toList(),
                     ),
                     const SizedBox(height: 18),
-                    _filterHeading('Tanggal Pengeluaran'),
-                    const SizedBox(height: 9),
-                    InkWell(
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: sheetContext,
-                          initialDate: expenseDate,
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2100),
-                          helpText: 'Pilih tanggal pengeluaran',
-                        );
-                        if (picked != null && sheetContext.mounted) {
-                          setSheetState(() {
-                            expenseDate = picked;
-                          });
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(11),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 15,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceLight,
-                          borderRadius: BorderRadius.circular(11),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.calendar_month_outlined,
-                              color: AppColors.cyan,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                formatDate(expenseDate.toIso8601String()),
-                                style: const TextStyle(
-                                  color: AppColors.text,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                            const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              color: AppColors.muted,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 18),
                     _filterHeading('Nominal'),
                     const SizedBox(height: 9),
                     TextField(
@@ -747,18 +689,12 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                               });
 
                               try {
-                                await supabase.rpc(
-                                  'proses_pengeluaran',
-                                  params: {
-                                    'p_keterangan': title,
-                                    'p_nominal': amount,
-                                    'p_sumber_saldo': payment,
-                                    'p_tanggal_transaksi':
-                                        '${expenseDate.year.toString().padLeft(4, '0')}-'
-                                        '${expenseDate.month.toString().padLeft(2, '0')}-'
-                                        '${expenseDate.day.toString().padLeft(2, '0')}',
-                                  },
-                                );
+                                await supabase.from('pengeluaran').insert({
+                                  'keterangan': title,
+                                  'nominal': amount,
+                                  'sumber_saldo': payment,
+                                  'admin_id': userId,
+                                });
 
                                 if (!mounted || !sheetContext.mounted) {
                                   return;
@@ -1263,7 +1199,8 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           firstAmount: cash,
           secondLabel: 'DANA',
           secondAmount: dana,
-          color: AppColors.expense,
+          color: const Color(0xFFEF5350),
+          backgroundColor: const Color(0xFFEF5350).withValues(alpha: 0.09),
         ),
         const SizedBox(height: 22),
         Row(
@@ -1303,153 +1240,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
         ),
       ],
     );
-  }
-
-
-  // ============================================================
-  // FORM TRANSFER SALDO
-  // ============================================================
-
-  Future<void> showTransferForm() async {
-    final nominalController = TextEditingController();
-    final keteranganController = TextEditingController();
-    String sumberSaldo = 'Tunai';
-    DateTime tanggal = DateTime.now();
-    bool isSaving = false;
-
-    final saved = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: AppColors.surface,
-              title: const Text(
-                'Transfer saldo',
-                style: TextStyle(color: AppColors.text, fontSize: 18),
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Pindahkan saldo dari', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-                    const SizedBox(height: 7),
-                    DropdownButtonFormField<String>(
-                      initialValue: sumberSaldo,
-                      dropdownColor: AppColors.surface,
-                      decoration: _inputDecoration('Pilih sumber saldo'),
-                      items: const [
-                        DropdownMenuItem(value: 'Tunai', child: Text('Tunai')),
-                        DropdownMenuItem(value: 'DANA', child: Text('DANA')),
-                      ],
-                      onChanged: isSaving ? null : (value) {
-                        if (value != null) {
-                          setDialogState(() => sumberSaldo = value);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    const Text('Nominal transfer', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-                    const SizedBox(height: 7),
-                    TextField(
-                      controller: nominalController,
-                      keyboardType: TextInputType.number,
-                      style: const TextStyle(color: AppColors.text),
-                      decoration: _inputDecoration('Contoh: 50000'),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text('Tanggal transfer', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-                    const SizedBox(height: 7),
-                    OutlinedButton.icon(
-                      onPressed: isSaving ? null : () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: tanggal,
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2100),
-                        );
-                        if (picked != null) {
-                          setDialogState(() => tanggal = picked);
-                        }
-                      },
-                      icon: const Icon(Icons.calendar_month_rounded),
-                      label: Text(formatDate(tanggal.toIso8601String()), style: const TextStyle(color: AppColors.text)),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text('Keterangan (opsional)', style: TextStyle(color: AppColors.muted, fontSize: 12)),
-                    const SizedBox(height: 7),
-                    TextField(
-                      controller: keteranganController,
-                      maxLines: 2,
-                      style: const TextStyle(color: AppColors.text),
-                      decoration: _inputDecoration('Contoh: Setor hasil sewa ke DANA'),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSaving ? null : () => Navigator.pop(dialogContext, false),
-                  child: const Text('Batal'),
-                ),
-                ElevatedButton(
-                  onPressed: isSaving ? null : () async {
-                    final nominal = int.tryParse(nominalController.text.trim());
-                    if (nominal == null || nominal <= 0) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Masukkan nominal transfer yang valid.')),
-                      );
-                      return;
-                    }
-
-                    setDialogState(() => isSaving = true);
-                    try {
-                      await supabase.rpc('proses_transfer_saldo', params: {
-                        'p_sumber_saldo': sumberSaldo,
-                        'p_nominal': nominal,
-                        'p_keterangan': keteranganController.text.trim().isEmpty
-                            ? null
-                            : keteranganController.text.trim(),
-                        'p_tanggal_transaksi':
-                            '${tanggal.year.toString().padLeft(4, '0')}-'
-                            '${tanggal.month.toString().padLeft(2, '0')}-'
-                            '${tanggal.day.toString().padLeft(2, '0')}',
-                      });
-                      if (dialogContext.mounted) {
-                        Navigator.pop(dialogContext, true);
-                      }
-                    } catch (error) {
-                      setDialogState(() => isSaving = false);
-                      if (dialogContext.mounted) {
-                        ScaffoldMessenger.of(dialogContext).showSnackBar(
-                          SnackBar(content: Text('Transfer gagal: $error')),
-                        );
-                      }
-                    }
-                  },
-                  child: isSaving
-                      ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('Simpan transfer'),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    nominalController.dispose();
-    keteranganController.dispose();
-
-    if (saved == true && mounted) {
-      await loadHistory();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Transfer saldo berhasil disimpan.')),
-      );
-    }
   }
 
   // ============================================================
@@ -1498,12 +1288,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           ],
         ),
         const SizedBox(height: 13),
-        _primaryButton(
-          label: 'Transfer saldo',
-          icon: Icons.swap_horiz_rounded,
-          onPressed: showTransferForm,
-        ),
-        const SizedBox(height: 14),
         if (transfers.isEmpty)
           _emptyState(
             'Belum ada transfer',
@@ -1564,9 +1348,11 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: const Color(0xFF22C55E).withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: const Color(0xFF22C55E).withValues(alpha: 0.55),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1582,7 +1368,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           Text(
             rupiah(total),
             style: const TextStyle(
-              color: AppColors.income,
+              color: Color(0xFF22C55E),
               fontSize: 27,
               fontWeight: FontWeight.bold,
             ),
@@ -1721,15 +1507,20 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
     required String secondLabel,
     required int secondAmount,
     required Color color,
+    Color? backgroundColor,
     bool secondIsCount = false,
   }) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: backgroundColor ?? AppColors.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: backgroundColor == null
+              ? AppColors.border
+              : color.withValues(alpha: 0.55),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

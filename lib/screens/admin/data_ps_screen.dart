@@ -899,152 +899,192 @@ class _DataPsScreenState extends State<DataPsScreen> {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: Column(
+      child: Stack(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 9, 16, 10),
-            child: Row(
-              children: [
-                Image.asset('assets/img/logo1.png',
-                    width: 74, height: 29, fit: BoxFit.contain),
-                const Spacer(),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                      color: AppColors.surfaceLight,
-                      borderRadius: BorderRadius.circular(7)),
-                  child: const Text('ADMIN',
-                      style: TextStyle(
+          Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 9, 16, 10),
+                child: Row(
+                  children: [
+                    Image.asset(
+                      'assets/img/logo1.png',
+                      width: 74,
+                      height: 29,
+                      fit: BoxFit.contain,
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceLight,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: const Text(
+                        'ADMIN',
+                        style: TextStyle(
                           color: AppColors.cyan,
                           fontSize: 8,
-                          fontWeight: FontWeight.bold)),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text('Data PlayStation',
-                      style: TextStyle(
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      Text(
+                        'Data PlayStation',
+                        style: TextStyle(
                           color: AppColors.text,
                           fontSize: 19,
-                          fontWeight: FontWeight.w700)),
-                  SizedBox(height: 3),
-                  Text('Kelola unit dan paket rental Anda.',
-                      style: TextStyle(color: AppColors.muted, fontSize: 9)),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : RefreshIndicator(
-                    onRefresh: loadData,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                      children: [
-                        Row(children: [
-                          _summaryCard(
-                              'Total unit', units.length, AppColors.text),
-                          const SizedBox(width: 6),
-                          _summaryCard(
-                              'Tersedia', availableCount, AppColors.success),
-                          const SizedBox(width: 6),
-                          _summaryCard('Disewa', rentedCount, AppColors.cyan),
-                          const SizedBox(width: 6),
-                          _summaryCard(
-                              'Dijeda', pausedCount, AppColors.warning),
-                        ]),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: searchController,
-                          onChanged: (v) => setState(() => searchQuery = v),
-                          style: const TextStyle(
-                              color: AppColors.text, fontSize: 10),
-                          decoration:
-                              _decoration(hint: 'Cari nama atau tipe PS')
-                                  .copyWith(
-                            prefixIcon: const Icon(Icons.search,
-                                color: AppColors.muted, size: 16),
-                            prefixIconConstraints:
-                                const BoxConstraints(minWidth: 36),
-                            suffixIcon: searchQuery.isEmpty
-                                ? null
-                                : IconButton(
-                                    onPressed: () {
-                                      searchController.clear();
-                                      setState(() => searchQuery = '');
-                                    },
-                                    icon: const Icon(Icons.close,
-                                        color: AppColors.muted, size: 15),
-                                  ),
-                          ),
+                          fontWeight: FontWeight.w700,
                         ),
-                        const SizedBox(height: 10),
-                        if (filteredUnits.isEmpty)
-                          Container(
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: AppColors.border)),
-                            child: Text(
-                                searchQuery.isEmpty
-                                    ? 'Belum ada unit PlayStation.'
-                                    : 'Unit tidak ditemukan.',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    color: AppColors.muted, fontSize: 10)),
-                          )
-                        else
-                          GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: filteredUnits.length,
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 8,
-                              mainAxisSpacing: 8,
-                              mainAxisExtent: 132,
+                      ),
+                      SizedBox(height: 3),
+                      Text(
+                        'Kelola unit dan paket rental Anda.',
+                        style: TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 9,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : RefreshIndicator(
+                        onRefresh: loadData,
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+                          children: [
+                            Row(
+                              children: [
+                                _summaryCard(
+                                    'Total unit', units.length, AppColors.text),
+                                const SizedBox(width: 6),
+                                _summaryCard('Tersedia', availableCount,
+                                    AppColors.success),
+                                const SizedBox(width: 6),
+                                _summaryCard(
+                                    'Disewa', rentedCount, AppColors.cyan),
+                                const SizedBox(width: 6),
+                                _summaryCard(
+                                    'Dijeda', pausedCount, AppColors.warning),
+                              ],
                             ),
-                            itemBuilder: (context, index) =>
-                                _unitCard(filteredUnits[index]),
-                          ),
-                        const SizedBox(height: 8),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: SizedBox(
-                            height: 36,
-                            child: ElevatedButton.icon(
-                              onPressed: () => openUnitForm(),
-                              icon: const Icon(Icons.add, size: 15),
-                              label: const Text('Tambah unit PS',
-                                  style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700)),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 13),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(9)),
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: searchController,
+                              onChanged: (v) => setState(() => searchQuery = v),
+                              style: const TextStyle(
+                                color: AppColors.text,
+                                fontSize: 10,
+                              ),
+                              decoration: _decoration(
+                                hint: 'Cari nama atau tipe PS',
+                              ).copyWith(
+                                prefixIcon: const Icon(
+                                  Icons.search,
+                                  color: AppColors.muted,
+                                  size: 16,
+                                ),
+                                prefixIconConstraints:
+                                    const BoxConstraints(minWidth: 36),
+                                suffixIcon: searchQuery.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        onPressed: () {
+                                          searchController.clear();
+                                          setState(() => searchQuery = '');
+                                        },
+                                        icon: const Icon(
+                                          Icons.close,
+                                          color: AppColors.muted,
+                                          size: 15,
+                                        ),
+                                      ),
                               ),
                             ),
-                          ),
+                            const SizedBox(height: 10),
+                            if (filteredUnits.isEmpty)
+                              Container(
+                                padding: const EdgeInsets.all(20),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Text(
+                                  searchQuery.isEmpty
+                                      ? 'Belum ada unit PlayStation.'
+                                      : 'Unit tidak ditemukan.',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: AppColors.muted,
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              )
+                            else
+                              GridView.builder(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: filteredUnits.length,
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  crossAxisSpacing: 8,
+                                  mainAxisSpacing: 8,
+                                  mainAxisExtent: 132,
+                                ),
+                                itemBuilder: (context, index) =>
+                                    _unitCard(filteredUnits[index]),
+                              ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+              ),
+            ],
+          ),
+
+          // Tombol tetap berada di pojok kanan bawah layar.
+          Positioned(
+            right: 16,
+            bottom: 16,
+            child: SizedBox(
+              height: 42,
+              child: ElevatedButton.icon(
+                onPressed: () => openUnitForm(),
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text(
+                  'Tambah unit PS',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
                   ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 4,
+                  padding: const EdgeInsets.symmetric(horizontal: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),

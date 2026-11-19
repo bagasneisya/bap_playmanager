@@ -52,73 +52,50 @@ class _KasirNavigationState extends State<KasirNavigation> {
       ),
 
       // Navigasi bagian bawah.
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          border: Border(
-            top: BorderSide(
-              color: AppColors.border,
-              width: 0.7,
-            ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(12, 5, 12, 7),
+        child: Container(
+          height: 62,
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0B1728),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: AppColors.border.withValues(alpha: 0.8)),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withValues(alpha: 0.22), blurRadius: 18, offset: const Offset(0, 5)),
+            ],
           ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 70,
-            child: Row(
-              children: List.generate(
-                navigationLabels.length,
-                (index) {
-                  final isSelected = selectedIndex == index;
-
-                  return Expanded(
+          child: Row(
+            children: List.generate(navigationLabels.length, (index) {
+              final isSelected = selectedIndex == index;
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: Material(
+                    color: isSelected ? AppColors.primary.withValues(alpha: 0.24) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
                     child: InkWell(
-                      onTap: () {
-                        setState(() {
-                          selectedIndex = index;
-                        });
-                      },
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            navigationIcons[index],
-                            color: isSelected
-                                ? AppColors.primary
-                                : AppColors.muted,
-                            size: 22,
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            navigationLabels[index],
-                            style: TextStyle(
-                              color: isSelected
-                                  ? AppColors.primary
-                                  : AppColors.muted,
-                              fontSize: 10,
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            width: isSelected ? 18 : 0,
-                            height: 2,
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                        ],
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => setState(() => selectedIndex = index),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(navigationIcons[index], color: isSelected ? AppColors.cyan : AppColors.muted, size: 19),
+                            const SizedBox(height: 3),
+                            Text(navigationLabels[index], maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: isSelected ? Colors.white : AppColors.muted, fontSize: 9,
+                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500)),
+                          ],
+                        ),
                       ),
                     ),
-                  );
-                },
-              ),
-            ),
+                  ),
+                ),
+              );
+            }),
           ),
         ),
       ),
