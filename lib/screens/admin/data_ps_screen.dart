@@ -1502,6 +1502,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Status dan tombol edit.
           Row(
             children: [
               Expanded(
@@ -1533,6 +1534,8 @@ class _DataPsScreenState extends State<DataPsScreen> {
               ),
             ],
           ),
+
+          // Nama dan tipe PlayStation.
           Row(
             children: [
               const Icon(
@@ -1544,92 +1547,97 @@ class _DataPsScreenState extends State<DataPsScreen> {
               Expanded(
                 child: Text(
                   '${unit['nomor']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.text,
                     fontSize: 10,
                   ),
                 ),
               ),
-              Text(
-                type,
-                style: const TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 8,
-                ),
-              ),
-              PopupMenuButton<String>(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 110),
-                iconSize: 15,
-                icon: const Icon(
-                  Icons.more_horiz,
-                  color: AppColors.muted,
-                  size: 15,
-                ),
-                color: AppColors.surfaceLight,
-                onSelected: (v) {
-                  if (v == 'delete') {
-                    deleteUnit(unit);
-                  }
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Text('Hapus unit'),
+              Flexible(
+                child: Text(
+                  type,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 8,
                   ),
-                ],
+                ),
               ),
             ],
           ),
+
           const Divider(
             height: 8,
             color: AppColors.border,
           ),
-          if (packages.isEmpty)
-            const Text(
-              'Paket belum diatur',
-              style: TextStyle(
-                color: AppColors.muted,
-                fontSize: 8,
-              ),
-            )
-          else
-            ...packages.map(
-              (p) => Container(
-                margin: const EdgeInsets.only(bottom: 4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.circular(5),
-                  border: Border.all(
-                    color: AppColors.border.withValues(alpha: .7),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '${p['durasi_jam']} jam',
-                        style: const TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 8,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      rupiah(p['harga']),
-                      style: const TextStyle(
+
+          // Paket jam dan harga bisa di-scroll di dalam kartu.
+          Expanded(
+            child: packages.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Paket belum diatur',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
                         color: AppColors.muted,
                         fontSize: 8,
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  )
+                : Scrollbar(
+                    child: ListView.builder(
+                      padding: EdgeInsets.zero,
+                      physics: const ClampingScrollPhysics(),
+                      itemCount: packages.length,
+                      itemBuilder: (context, index) {
+                        final p = packages[index];
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(
+                              color: AppColors.border.withValues(alpha: .7),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${p['durasi_jam']} jam',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.muted,
+                                    fontSize: 8,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                rupiah(p['harga']),
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  color: AppColors.muted,
+                                  fontSize: 8,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+          ),
         ],
       ),
     );

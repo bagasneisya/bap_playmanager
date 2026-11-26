@@ -575,7 +575,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
     );
   }
 
-    // ============================================================
+  // ============================================================
   // TAMBAH PENGELUARAN
   // ============================================================
 
@@ -696,9 +696,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                     ),
                     const SizedBox(height: 22),
                     _primaryButton(
-                      label: isSaving
-                          ? 'Menyimpan...'
-                          : 'Simpan Pengeluaran',
+                      label: isSaving ? 'Menyimpan...' : 'Simpan Pengeluaran',
                       onPressed: isSaving
                           ? () {}
                           : () async {
@@ -713,8 +711,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                   amount <= 0) {
                                 if (!sheetContext.mounted) return;
 
-                                ScaffoldMessenger.of(sheetContext)
-                                    .showSnackBar(
+                                ScaffoldMessenger.of(sheetContext).showSnackBar(
                                   const SnackBar(
                                     content: Text(
                                       'Isi keterangan dan nominal dengan benar.',
@@ -729,8 +726,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                               if (userId == null) {
                                 if (!sheetContext.mounted) return;
 
-                                ScaffoldMessenger.of(sheetContext)
-                                    .showSnackBar(
+                                ScaffoldMessenger.of(sheetContext).showSnackBar(
                                   const SnackBar(
                                     content: Text(
                                       'Sesi admin tidak ditemukan.',
@@ -762,8 +758,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
                                 if (!mounted) return;
 
-                                ScaffoldMessenger.of(this.context)
-                                    .showSnackBar(
+                                ScaffoldMessenger.of(this.context).showSnackBar(
                                   const SnackBar(
                                     content: Text(
                                       'Pengeluaran berhasil disimpan.',
@@ -777,8 +772,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                   isSaving = false;
                                 });
 
-                                ScaffoldMessenger.of(sheetContext)
-                                    .showSnackBar(
+                                ScaffoldMessenger.of(sheetContext).showSnackBar(
                                   SnackBar(
                                     content: Text(
                                       'Gagal menyimpan pengeluaran: $error',
@@ -1315,7 +1309,8 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: selected
-                                      ? AppColors.primary.withValues(alpha: 0.15)
+                                      ? AppColors.primary
+                                          .withValues(alpha: 0.15)
                                       : AppColors.surfaceLight,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
@@ -1409,9 +1404,8 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                       ),
                       const SizedBox(height: 22),
                       _primaryButton(
-                        label: isSaving
-                            ? 'Memproses...'
-                            : 'Konfirmasi Transfer',
+                        label:
+                            isSaving ? 'Memproses...' : 'Konfirmasi Transfer',
                         icon: Icons.swap_horiz_rounded,
                         onPressed: isSaving
                             ? () {}
@@ -2210,23 +2204,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                         ],
                       ),
                     ),
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(13),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: IconButton(
-                        onPressed: loadHistory,
-                        icon: const Icon(
-                          Icons.refresh_rounded,
-                          color: AppColors.text,
-                        ),
-                        tooltip: 'Muat ulang',
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -2240,8 +2217,8 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                     border: Border.all(color: AppColors.border),
                   ),
                   child: Row(
-                    children: ['Pelanggan', 'Pengeluaran', 'Transfer']
-                        .map((tab) {
+                    children:
+                        ['Pelanggan', 'Pengeluaran', 'Transfer'].map((tab) {
                       final selected = selectedTab == tab;
                       return Expanded(
                         child: GestureDetector(
@@ -2263,9 +2240,8 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                               child: Text(
                                 tab,
                                 style: TextStyle(
-                                  color: selected
-                                      ? Colors.white
-                                      : AppColors.muted,
+                                  color:
+                                      selected ? Colors.white : AppColors.muted,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w600,
                                 ),
