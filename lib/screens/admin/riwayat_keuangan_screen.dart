@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
@@ -170,11 +170,11 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       _transferOutBySource('Tunai');
 
   int get danaBalance =>
-      _initialBalance('DANA') +
-      _incomeBySource('DANA') -
-      _expenseBySource('DANA') +
-      _transferInBySource('DANA') -
-      _transferOutBySource('DANA');
+      _initialBalance('QRIS') +
+      _incomeBySource('QRIS') -
+      _expenseBySource('QRIS') +
+      _transferInBySource('QRIS') -
+      _transferOutBySource('QRIS');
 
   // ============================================================
   // MEMUAT DATA SUPABASE
@@ -460,7 +460,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                     const SizedBox(height: 10),
                     Wrap(
                       spacing: 8,
-                      children: ['DANA', 'Tunai'].map((payment) {
+                      children: ['QRIS', 'Tunai'].map((payment) {
                         final selected = tempPayments.contains(payment);
 
                         return _filterChip(
@@ -636,7 +636,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                     _filterHeading('Sumber Pembayaran'),
                     const SizedBox(height: 9),
                     Row(
-                      children: ['Tunai', 'DANA'].map((option) {
+                      children: ['Tunai', 'QRIS'].map((option) {
                         final selected = payment == option;
 
                         return Expanded(
@@ -649,7 +649,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                             child: Container(
                               margin: EdgeInsets.only(
                                 right: option == 'Tunai' ? 6 : 0,
-                                left: option == 'DANA' ? 6 : 0,
+                                left: option == 'QRIS' ? 6 : 0,
                               ),
                               padding: const EdgeInsets.symmetric(
                                 vertical: 14,
@@ -807,7 +807,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
   Widget buildTransactionCard(Map<String, dynamic> item) {
     final payment = item['payment'].toString();
-    final isDana = payment == 'DANA';
+    final isQRIS = payment == 'QRIS';
 
     final ktpRequired = item['ktpRequired'] == true;
     final ktpAvailable = item['hasKtp'] == true;
@@ -886,7 +886,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
               ),
             ],
           ),
-          if (isDana) ...[
+          if (isQRIS) ...[
             const SizedBox(height: 12),
             Row(
               children: [
@@ -1118,15 +1118,15 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
         .where((item) => item['payment'] == 'Tunai')
         .fold<int>(0, (sum, item) => sum + toInt(item['amount']));
 
-    final filteredDana = filtered
-        .where((item) => item['payment'] == 'DANA')
+    final filteredQRIS = filtered
+        .where((item) => item['payment'] == 'QRIS')
         .fold<int>(0, (sum, item) => sum + toInt(item['amount']));
 
     final filteredCashCount =
         filtered.where((item) => item['payment'] == 'Tunai').length;
 
-    final filteredDanaCount =
-        filtered.where((item) => item['payment'] == 'DANA').length;
+    final filteredQRISCount =
+        filtered.where((item) => item['payment'] == 'QRIS').length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1136,9 +1136,9 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
         _incomeSummary(
           total: filteredTotal,
           cash: filteredCash,
-          dana: filteredDana,
+          dana: filteredQRIS,
           cashCount: filteredCashCount,
-          danaCount: filteredDanaCount,
+          danaCount: filteredQRISCount,
           count: filtered.length,
         ),
         const SizedBox(height: 20),
@@ -1232,7 +1232,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
   // ============================================================
 
   Future<void> showAddTransferForm() async {
-    String fromSource = 'DANA';
+    String fromSource = 'QRIS';
     String toSource = 'Tunai';
     bool isSaving = false;
 
@@ -1291,7 +1291,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                       _filterHeading('Dari Sumber Saldo'),
                       const SizedBox(height: 9),
                       Row(
-                        children: ['Tunai', 'DANA'].map((option) {
+                        children: ['Tunai', 'QRIS'].map((option) {
                           final selected = fromSource == option;
                           return Expanded(
                             child: GestureDetector(
@@ -1301,14 +1301,14 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                       setSheetState(() {
                                         fromSource = option;
                                         toSource = option == 'Tunai'
-                                            ? 'DANA'
+                                            ? 'QRIS'
                                             : 'Tunai';
                                       });
                                     },
                               child: Container(
                                 margin: EdgeInsets.only(
                                   right: option == 'Tunai' ? 6 : 0,
-                                  left: option == 'DANA' ? 6 : 0,
+                                  left: option == 'QRIS' ? 6 : 0,
                                 ),
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 14,
@@ -1529,7 +1529,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
         .fold<int>(0, (sum, item) => sum + toInt(item['amount']));
 
     final dana = expenses
-        .where((item) => item['payment'] == 'DANA')
+        .where((item) => item['payment'] == 'QRIS')
         .fold<int>(0, (sum, item) => sum + toInt(item['amount']));
 
     return Column(
@@ -1540,7 +1540,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           amount: total,
           firstLabel: 'Tunai',
           firstAmount: cash,
-          secondLabel: 'DANA',
+          secondLabel: 'QRIS',
           secondAmount: dana,
           color: const Color(0xFFEF5350),
           backgroundColor: const Color(0xFFEF5350).withValues(alpha: 0.09),
@@ -1732,7 +1732,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: _smallTotal('DANA', dana, danaCount),
+                child: _smallTotal('QRIS', dana, danaCount),
               ),
             ],
           ),
@@ -1984,7 +1984,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
   // ============================================================
 
   Widget _paymentBadge(String payment) {
-    final isDana = payment == 'DANA';
+    final isQRIS = payment == 'QRIS';
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -1992,14 +1992,14 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
         vertical: 5,
       ),
       decoration: BoxDecoration(
-        color: (isDana ? AppColors.cyan : AppColors.success)
+        color: (isQRIS ? AppColors.cyan : AppColors.success)
             .withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Text(
         payment,
         style: TextStyle(
-          color: isDana ? AppColors.cyan : AppColors.success,
+          color: isQRIS ? AppColors.cyan : AppColors.success,
           fontSize: 10,
           fontWeight: FontWeight.bold,
         ),

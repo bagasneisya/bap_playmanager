@@ -1,4 +1,3 @@
-
 plugins {
     id("com.android.application")
 
@@ -7,7 +6,7 @@ plugins {
 
     id("kotlin-android")
 
-    // Flutter Gradle Plugin harus setelah Android dan Kotlin.
+    // Flutter Gradle Plugin harus diterapkan setelah Android dan Kotlin.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -18,41 +17,40 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
-        // Mengaktifkan Core Library Desugaring.
+        // Dibutuhkan oleh flutter_local_notifications.
         isCoreLibraryDesugaringEnabled = true
 
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
-    }
-
     defaultConfig {
         applicationId = "com.example.bap_playmanager"
-
         minSdk = 24
         targetSdk = flutter.targetSdkVersion
-
-        // Mendukung multidex.
         multiDexEnabled = true
-
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
     buildTypes {
         release {
-            // Sementara menggunakan debug signing.
-            // Nanti diganti dengan release signing sebelum distribusi.
+            // Sementara menggunakan debug signing untuk pengujian.
+            // Ganti dengan release signing sebelum distribusi resmi.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
 }
 
+// AGP 9 built-in Kotlin dinonaktifkan untuk kompatibilitas plugin Flutter
+// yang masih menerapkan kotlin-android.
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
 dependencies {
-    // Dibutuhkan flutter_local_notifications untuk penjadwalan notifikasi.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
@@ -159,7 +159,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
   int get danaIncome => _incomeBySource(
         periodTransactions,
-        'DANA',
+        'QRIS',
       );
 
   int get totalIncome => cashIncome + danaIncome;
@@ -173,7 +173,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
   int get danaExpense => _expenseBySource(
         periodExpenses,
-        'DANA',
+        'QRIS',
       );
 
   int get totalExpense => cashExpense + danaExpense;
@@ -189,8 +189,8 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   int get danaNetBalance =>
       danaIncome -
       danaExpense +
-      _transferIn(periodTransfers, 'DANA') -
-      _transferOut(periodTransfers, 'DANA');
+      _transferIn(periodTransfers, 'QRIS') -
+      _transferOut(periodTransfers, 'QRIS');
 
   // Transfer hanya memindahkan uang antar-sumber, tidak mengubah total.
   int get netBalance => totalIncome - totalExpense;
@@ -209,7 +209,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
   int get _danaInitialBalance {
     final item = initialBalances.where(
-      (item) => item['sumber_saldo'] == 'DANA',
+      (item) => item['sumber_saldo'] == 'QRIS',
     );
 
     if (item.isEmpty) return 0;
@@ -239,14 +239,14 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
         return item['status_pembayaran'] == 'Lunas' &&
             item['status'] != 'Dibatalkan';
       }).toList(),
-      'DANA',
+      'QRIS',
     );
 
     return _danaInitialBalance +
         allIncome -
-        _expenseBySource(expenses, 'DANA') +
-        _transferIn(transfers, 'DANA') -
-        _transferOut(transfers, 'DANA');
+        _expenseBySource(expenses, 'QRIS') +
+        _transferIn(transfers, 'QRIS') -
+        _transferOut(transfers, 'QRIS');
   }
 
   int get currentTotalBalance => cashBalance + danaBalance;
@@ -464,7 +464,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                     const SizedBox(height: 9),
                     _choiceRow(
                       value: source,
-                      options: const ['Tunai', 'DANA'],
+                      options: const ['Tunai', 'QRIS'],
                       onChanged: (value) {
                         setSheetState(() => source = value);
                       },
@@ -571,7 +571,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   }
 
   Future<void> showTransferForm() async {
-    String fromSource = 'DANA';
+    String fromSource = 'QRIS';
     String toSource = 'Tunai';
 
     final descriptionController = TextEditingController(
@@ -630,11 +630,11 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                     const SizedBox(height: 9),
                     _choiceRow(
                       value: fromSource,
-                      options: const ['Tunai', 'DANA'],
+                      options: const ['Tunai', 'QRIS'],
                       onChanged: (value) {
                         setSheetState(() {
                           fromSource = value;
-                          toSource = value == 'Tunai' ? 'DANA' : 'Tunai';
+                          toSource = value == 'Tunai' ? 'QRIS' : 'Tunai';
                         });
                       },
                     ),
@@ -834,13 +834,24 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   void showReportPreview() {
     final now = DateTime.now();
     const months = [
-      'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
     ];
     final printedAt = '${now.day} ${months[now.month - 1]} ${now.year}, '
         '${now.hour.toString().padLeft(2, '0')}.${now.minute.toString().padLeft(2, '0')}';
     final totalTransfer = periodTransfers.fold<int>(
-      0, (total, item) => total + _amount(item['nominal']),
+      0,
+      (total, item) => total + _amount(item['nominal']),
     );
     final data = LaporanData(
       periode: '${_dateLabel(selectedDate)} · $selectedPeriod',
@@ -853,9 +864,9 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
       pemasukanTunai: cashIncome,
       pengeluaranTunai: cashExpense,
       saldoTunai: cashNetBalance,
-      pemasukanDana: danaIncome,
-      pengeluaranDana: danaExpense,
-      saldoDana: danaNetBalance,
+      pemasukanQRIS: danaIncome,
+      pengeluaranQRIS: danaExpense,
+      saldoQRIS: danaNetBalance,
       jumlahTransaksi: periodTransactions.length,
       jumlahPengeluaran: periodExpenses.length,
       jumlahTransfer: periodTransfers.length,
@@ -1037,11 +1048,12 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       ),
                     ),
                   ),
-                  Icon(
-                    Icons.north_east_rounded,
-                    color: accent,
-                    size: 15,
-                  ),
+                  if (onTap != null)
+                    Icon(
+                      Icons.north_east_rounded,
+                      color: accent,
+                      size: 15,
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -1254,7 +1266,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
               'Tunai · ${periodTransactions.where((e) => e['metode_pembayaran'] == 'Tunai').length} transaksi',
           firstAmount: cashIncome,
           secondLabel:
-              'DANA · ${periodTransactions.where((e) => e['metode_pembayaran'] == 'DANA').length} transaksi',
+              'QRIS · ${periodTransactions.where((e) => e['metode_pembayaran'] == 'QRIS').length} transaksi',
           secondAmount: danaIncome,
           accent: const Color(0xFF22C55E),
           backgroundColor: const Color(0xFF22C55E).withValues(alpha: 0.09),
@@ -1273,7 +1285,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
               'Tunai · ${periodExpenses.where((e) => e['sumber_saldo'] == 'Tunai').length} catatan',
           firstAmount: cashExpense,
           secondLabel:
-              'DANA · ${periodExpenses.where((e) => e['sumber_saldo'] == 'DANA').length} catatan',
+              'QRIS · ${periodExpenses.where((e) => e['sumber_saldo'] == 'QRIS').length} catatan',
           secondAmount: danaExpense,
           accent: const Color(0xFFEF5350),
           backgroundColor: const Color(0xFFEF5350).withValues(alpha: 0.09),
@@ -1290,7 +1302,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           total: netBalance,
           firstLabel: 'Tunai',
           firstAmount: cashNetBalance,
-          secondLabel: 'DANA',
+          secondLabel: 'QRIS',
           secondAmount: danaNetBalance,
           accent: const Color(0xFF3B82F6),
           backgroundColor: const Color(0xFF1D4ED8).withValues(alpha: 0.18),
@@ -1394,14 +1406,6 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       ),
                     ],
                   ),
-                ),
-                IconButton(
-                  onPressed: loadFinancialData,
-                  icon: const Icon(
-                    Icons.refresh_rounded,
-                    color: AppColors.text,
-                  ),
-                  tooltip: 'Muat ulang data',
                 ),
               ],
             ),

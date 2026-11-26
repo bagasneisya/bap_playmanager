@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
@@ -134,7 +134,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
 
   String get transactionStatus => _value(['status'], 'Status tidak diketahui');
 
-  bool get isDana => paymentMethod.toLowerCase().contains('dana');
+  bool get isQRIS => paymentMethod.toLowerCase().contains('qris');
 
   bool get needsKtp => durationHours > 6;
 
@@ -295,7 +295,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
               _buildRentalCard(),
               const SizedBox(height: 16),
               _buildPaymentCard(),
-              if (isDana || paymentProofAvailable) ...[
+              if (isQRIS || paymentProofAvailable) ...[
                 const SizedBox(height: 16),
                 _buildEvidenceCard(
                   title: 'Bukti Pembayaran',

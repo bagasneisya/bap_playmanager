@@ -1,9 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/supabase_services.dart';
 import '../theme/app_colors.dart';
+
 import 'login_screen.dart';
 import 'admin/admin_navigation.dart';
 import 'kasir/kasir_navigation.dart';
@@ -18,31 +20,43 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen> {
   Timer? _navigationTimer;
 
+  bool _isNavigating = false;
+
   @override
   void initState() {
     super.initState();
 
+    // Memberi waktu untuk menampilkan animasi splash.
     _navigationTimer = Timer(
       const Duration(milliseconds: 2500),
       _checkLoginSession,
     );
   }
 
+  // =========================================================
+  // MEMERIKSA SESI LOGIN
+  // =========================================================
+
   Future<void> _checkLoginSession() async {
-    if (!mounted) return;
+    if (!mounted || _isNavigating) return;
 
     try {
+      // Belum ada sesi login.
       if (!SupabaseService.isLoggedIn) {
         _openPage(const LoginScreen());
         return;
       }
 
+      // Mengambil profil pengguna.
       final profile = await SupabaseService.getUserProfile();
 
       if (!mounted) return;
 
+      // Profil tidak ditemukan.
       if (profile == null) {
-        await SupabaseService.logout();
+        await SupabaseService.client.auth.signOut(
+          scope: SignOutScope.local,
+        );
 
         if (!mounted) return;
 
@@ -50,21 +64,31 @@ class _SplashScreenState extends State<SplashScreen> {
         return;
       }
 
-      final role = profile['role']?.toString().toLowerCase();
+      final role = (profile['role'] ?? '').toString().trim().toLowerCase();
 
+      // Navigasi Admin.
       if (role == 'admin') {
         _openPage(const AdminNavigation());
-      } else if (role == 'kasir') {
+      }
+
+      // Navigasi Kasir.
+      else if (role == 'kasir') {
         _openPage(const KasirNavigation());
-      } else {
-        await SupabaseService.logout();
+      }
+
+      // Role tidak dikenali.
+      else {
+        await SupabaseService.client.auth.signOut(
+          scope: SignOutScope.local,
+        );
 
         if (!mounted) return;
 
         _openPage(const LoginScreen());
       }
-    } catch (error) {
+    } catch (error, stackTrace) {
       debugPrint('Splash Session Error: $error');
+      debugPrintStack(stackTrace: stackTrace);
 
       if (!mounted) return;
 
@@ -72,14 +96,26 @@ class _SplashScreenState extends State<SplashScreen> {
     }
   }
 
+  // =========================================================
+  // NAVIGASI
+  // =========================================================
+
   void _openPage(Widget page) {
-    if (!mounted) return;
+    if (!mounted || _isNavigating) return;
+
+    _isNavigating = true;
 
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => page),
+      MaterialPageRoute(
+        builder: (_) => page,
+      ),
     );
   }
+
+  // =========================================================
+  // DEKORASI DIAGONAL
+  // =========================================================
 
   Widget _diagonalDecoration({
     required double width,
@@ -109,11 +145,44 @@ class _SplashScreenState extends State<SplashScreen> {
     );
   }
 
+  // =========================================================
+  // ANIMASI LOADING STRIP BIRU
+  // =========================================================
+
+  Widget _buildLoadingStrip() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 38,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: const SizedBox(
+          height: 4,
+          child: LinearProgressIndicator(
+            minHeight: 4,
+            backgroundColor: Color(0xFF172B43),
+            valueColor: AlwaysStoppedAnimation<Color>(
+              AppColors.cyan,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // =========================================================
+  // DISPOSE
+  // =========================================================
+
   @override
   void dispose() {
     _navigationTimer?.cancel();
     super.dispose();
   }
+
+  // =========================================================
+  // BUILD
+  // =========================================================
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +190,7 @@ class _SplashScreenState extends State<SplashScreen> {
       backgroundColor: AppColors.background,
       body: Stack(
         children: [
+          // Dekorasi atas.
           Positioned(
             top: -55,
             left: -75,
@@ -129,6 +199,8 @@ class _SplashScreenState extends State<SplashScreen> {
               height: 230,
             ),
           ),
+
+          // Dekorasi bawah.
           Positioned(
             bottom: -100,
             right: -65,
@@ -138,7 +210,7 @@ class _SplashScreenState extends State<SplashScreen> {
             ),
           ),
 
-          // KONTEN UTAMA
+          // KONTEN UTAMA.
           SafeArea(
             child: SizedBox(
               width: double.infinity,
@@ -146,13 +218,18 @@ class _SplashScreenState extends State<SplashScreen> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const Spacer(),
+
+                  // LOGO.
                   Image.asset(
                     'assets/img/logo1.png',
                     width: 180,
                     height: 180,
                     fit: BoxFit.contain,
                   ),
+
                   const SizedBox(height: 28),
+
+                  // TAGLINE ATAS.
                   const Text(
                     'KENDALI RENTAL DALAM GENGGAMAN',
                     textAlign: TextAlign.center,
@@ -163,7 +240,10 @@ class _SplashScreenState extends State<SplashScreen> {
                       letterSpacing: 2,
                     ),
                   ),
+
                   const SizedBox(height: 27),
+
+                  // SLOGAN.
                   const Text(
                     'Main lancar Kelola pintar',
                     textAlign: TextAlign.center,
@@ -173,7 +253,9 @@ class _SplashScreenState extends State<SplashScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+
                   const SizedBox(height: 7),
+
                   const Text(
                     'Satu kendali untuk seluruh rental Anda.',
                     textAlign: TextAlign.center,
@@ -182,18 +264,32 @@ class _SplashScreenState extends State<SplashScreen> {
                       fontSize: 10,
                     ),
                   ),
+
                   const Spacer(),
+
+                  // KETERANGAN LOADING.
                   const Text(
                     'Menyiapkan ruang bermain Anda...',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppColors.muted,
-                      fontSize: 9,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
+
+                  const SizedBox(height: 16),
+
+                  // ANIMASI STRIP BIRU.
+                  _buildLoadingStrip(),
+
                   const Spacer(),
+
+                  // FOOTER.
                   const Padding(
-                    padding: EdgeInsets.only(bottom: 25),
+                    padding: EdgeInsets.only(
+                      bottom: 25,
+                    ),
                     child: Text(
                       '© BAP PlayManager • Versi 1.0.0',
                       textAlign: TextAlign.center,

@@ -1,27 +1,25 @@
 import 'dart:async';
 import 'dart:ui' show DartPluginRegistrant;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
-import 'screens/reset_password_screen.dart';
 import 'services/alarm_services.dart';
 import 'services/supabase_config.dart';
 import 'theme/app_theme.dart';
 
-final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
-
-bool pendingPasswordRecovery = false;
-bool resetPageOpening = false;
+// =========================================================
+// AUTH SUBSCRIPTION
+// =========================================================
 
 StreamSubscription<AuthState>? authSubscription;
 
 // =========================================================
-// HANDLER FCM SAAT APLIKASI BERADA DI BACKGROUND
+// HANDLER FCM BACKGROUND
 // =========================================================
 
 @pragma('vm:entry-point')
@@ -32,44 +30,53 @@ Future<void> firebaseMessagingBackgroundHandler(
   DartPluginRegistrant.ensureInitialized();
 
   try {
-    // 1. Inisialisasi Firebase pada background isolate.
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
 
-    // 2. Inisialisasi Supabase pada background isolate.
-    // Isolate background memiliki proses inisialisasi sendiri.
     await Supabase.initialize(
       url: SupabaseConfig.url,
       publishableKey: SupabaseConfig.publishableKey,
     );
 
-    debugPrint('FCM Background Message: ${message.data}');
+    debugPrint(
+      'FCM Background Message: ${message.data}',
+    );
 
-    // 3. Inisialisasi alarm lokal.
     await AlarmService.instance.initialize();
 
-    // 4. Proses perintah FCM.
-    await AlarmService.instance.handleRemoteMessage(message);
+    await AlarmService.instance.handleRemoteMessage(
+      message,
+    );
 
-    debugPrint('Pesan FCM background berhasil diproses.');
+    debugPrint(
+      'Pesan FCM background berhasil diproses.',
+    );
   } catch (error, stackTrace) {
-    debugPrint('Gagal memproses FCM background: $error');
+    debugPrint(
+      'Gagal memproses FCM background: $error',
+    );
+
     debugPrintStack(stackTrace: stackTrace);
   }
 }
 
 // =========================================================
-// MEMULAI SINKRONISASI ALARM KASIR
+// SINKRONISASI ALARM KASIR
 // =========================================================
 
 Future<void> handleKasirLogin() async {
   try {
     await AlarmService.instance.startKasirAlarmSync();
 
-    debugPrint('Proses sinkronisasi alarm login selesai.');
+    debugPrint(
+      'Sinkronisasi alarm login selesai.',
+    );
   } catch (error, stackTrace) {
-    debugPrint('Gagal memulai sinkronisasi alarm: $error');
+    debugPrint(
+      'Gagal memulai sinkronisasi alarm: $error',
+    );
+
     debugPrintStack(stackTrace: stackTrace);
   }
 }
@@ -86,12 +93,12 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  // 2. Mendaftarkan handler FCM background.
+  // 2. Daftarkan handler FCM background.
   FirebaseMessaging.onBackgroundMessage(
     firebaseMessagingBackgroundHandler,
   );
 
-  // 3. Inisialisasi Supabase pada isolate utama.
+  // 3. Inisialisasi Supabase.
   await Supabase.initialize(
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.publishableKey,
@@ -101,27 +108,38 @@ Future<void> main() async {
   try {
     await AlarmService.instance.initialize();
 
-    debugPrint('Alarm Service berhasil diinisialisasi.');
+    debugPrint(
+      'Alarm Service berhasil diinisialisasi.',
+    );
   } catch (error, stackTrace) {
-    debugPrint('Alarm Service Error: $error');
+    debugPrint(
+      'Alarm Service Error: $error',
+    );
+
     debugPrintStack(stackTrace: stackTrace);
   }
 
-  // 5. Listener autentikasi Supabase.
+  // 5. Listener autentikasi.
   authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
     (data) async {
       try {
         // -------------------------------------------------
-        // A. RESET PASSWORD
+        // A. PEMULIHAN PASSWORD MELALUI OTP
         // -------------------------------------------------
 
         if (data.event == AuthChangeEvent.passwordRecovery) {
-          openResetPasswordPage();
+          // Jangan membuka halaman reset secara otomatis.
+          // Halaman OTP sudah dikelola oleh ForgotPasswordScreen
+          // dan ResetPasswordScreen.
+          debugPrint(
+            'Sesi pemulihan password berhasil dibuat.',
+          );
+
           return;
         }
 
         // -------------------------------------------------
-        // B. LOGIN ATAU PEMULIHAN SESI
+        // B. LOGIN ATAU PEMULIHAN SESI NORMAL
         // -------------------------------------------------
 
         if (data.event == AuthChangeEvent.signedIn ||
@@ -134,54 +152,31 @@ Future<void> main() async {
         // -------------------------------------------------
         // C. LOGOUT
         // -------------------------------------------------
-        // Pembersihan alarm sudah dilakukan sebelum signOut()
-        // melalui SupabaseService.logout(). Listener ini hanya
-        // mencatat event agar tidak menghentikan alarm dua kali.
 
         if (data.event == AuthChangeEvent.signedOut) {
-          debugPrint('Pengguna telah logout dari perangkat ini.');
+          debugPrint(
+            'Pengguna telah logout dari perangkat ini.',
+          );
         }
       } catch (error, stackTrace) {
-        debugPrint('Auth State Handler Error: $error');
+        debugPrint(
+          'Auth State Handler Error: $error',
+        );
+
         debugPrintStack(stackTrace: stackTrace);
       }
     },
     onError: (error, stackTrace) {
-      debugPrint('Supabase Auth Stream Error: $error');
+      debugPrint(
+        'Supabase Auth Stream Error: $error',
+      );
+
       debugPrintStack(stackTrace: stackTrace);
     },
   );
 
-  // 6. Menjalankan aplikasi.
+  // 6. Jalankan aplikasi.
   runApp(const BAPPlayManagerApp());
-}
-
-// =========================================================
-// NAVIGASI RESET PASSWORD
-// =========================================================
-
-void openResetPasswordPage() {
-  if (resetPageOpening) return;
-
-  final navigator = appNavigatorKey.currentState;
-
-  if (navigator == null) {
-    pendingPasswordRecovery = true;
-    return;
-  }
-
-  resetPageOpening = true;
-
-  navigator
-      .pushAndRemoveUntil(
-    MaterialPageRoute(
-      builder: (_) => const ResetPasswordScreen(),
-    ),
-    (route) => route.isFirst,
-  )
-      .then((_) {
-    resetPageOpening = false;
-  });
 }
 
 // =========================================================
@@ -197,18 +192,6 @@ class BAPPlayManagerApp extends StatefulWidget {
 
 class _BAPPlayManagerAppState extends State<BAPPlayManagerApp> {
   @override
-  void initState() {
-    super.initState();
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (pendingPasswordRecovery) {
-        pendingPasswordRecovery = false;
-        openResetPasswordPage();
-      }
-    });
-  }
-
-  @override
   void dispose() {
     authSubscription?.cancel();
     authSubscription = null;
@@ -219,7 +202,6 @@ class _BAPPlayManagerAppState extends State<BAPPlayManagerApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      navigatorKey: appNavigatorKey,
       title: 'BAP PlayManager',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,

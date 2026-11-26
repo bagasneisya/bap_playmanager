@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
@@ -24,7 +24,9 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
   final TextEditingController konfirmasiPasswordController =
       TextEditingController();
 
-  String get emailAktif => Supabase.instance.client.auth.currentUser?.email ?? 'Email tidak tersedia';
+  String get emailAktif =>
+      Supabase.instance.client.auth.currentUser?.email ??
+      'Email tidak tersedia';
 
   bool sedangMenyimpan = false;
 
@@ -104,7 +106,8 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
       if (passwordBaru.length < 8 ||
           !RegExp(r'[A-Za-z]').hasMatch(passwordBaru) ||
           !RegExp(r'[0-9]').hasMatch(passwordBaru)) {
-        showMessage('Password baru minimal 8 karakter dan harus mengandung huruf serta angka.');
+        showMessage(
+            'Password baru minimal 8 karakter dan harus mengandung huruf serta angka.');
         return;
       }
       if (passwordBaru != konfirmasiPassword) {
@@ -143,7 +146,8 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
     } catch (error) {
       debugPrint('Gagal memperbarui akun Admin: $error');
       if (!mounted) return;
-      showMessage('Perubahan akun gagal. Periksa koneksi dan konfigurasi Supabase.');
+      showMessage(
+          'Perubahan akun gagal. Periksa koneksi dan konfigurasi Supabase.');
     } finally {
       if (mounted) setState(() => sedangMenyimpan = false);
     }
@@ -169,44 +173,140 @@ class _AkunAdminScreenState extends State<AkunAdminScreen> {
   void konfirmasiLogout() {
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: AppColors.surface,
-          title: const Text(
-            'Keluar dari akun?',
-            style: TextStyle(color: AppColors.text),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(
+              color: AppColors.border,
+            ),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 8),
+          contentPadding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
+          actionsPadding: const EdgeInsets.fromLTRB(22, 0, 22, 20),
+          title: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.logout_rounded,
+                  color: AppColors.danger,
+                  size: 21,
+                ),
+              ),
+              const SizedBox(width: 13),
+              const Expanded(
+                child: Text(
+                  'Keluar dari akun?',
+                  style: TextStyle(
+                    color: AppColors.text,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
           ),
           content: const Text(
-            'Apakah kamu yakin ingin keluar dari akun Admin?',
-            style: TextStyle(color: AppColors.muted),
+            'Apakah kamu yakin ingin keluar dari akun Admin? '
+            'Kamu perlu login kembali untuk mengakses aplikasi.',
+            style: TextStyle(
+              color: AppColors.muted,
+              fontSize: 13,
+              height: 1.6,
+            ),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text(
-                'Batal',
-                style: TextStyle(color: AppColors.muted),
-              ),
-            ),
-            TextButton(
-              onPressed: () async {
-                Navigator.pop(dialogContext);
-                try {
-                  await SupabaseService.logout();
-                  if (!mounted) return;
-                  Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
-                    (route) => false,
-                  );
-                } catch (error) {
-                  debugPrint('Logout Admin gagal: $error');
-                  showMessage('Logout gagal. Silakan coba lagi.');
-                }
-              },
-              child: const Text(
-                'Logout',
-                style: TextStyle(color: AppColors.danger),
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.pop(dialogContext);
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.text,
+                        side: const BorderSide(
+                          color: AppColors.border,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'Batal',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: SizedBox(
+                    height: 46,
+                    child: ElevatedButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(dialogContext);
+
+                        try {
+                          await SupabaseService.logout();
+
+                          if (!mounted) return;
+
+                          Navigator.of(
+                            context,
+                            rootNavigator: true,
+                          ).pushAndRemoveUntil(
+                            MaterialPageRoute(
+                              builder: (_) => const LoginScreen(),
+                            ),
+                            (route) => false,
+                          );
+                        } catch (error) {
+                          debugPrint('Logout Admin gagal: $error');
+
+                          if (!mounted) return;
+
+                          showMessage(
+                            'Logout gagal. Silakan coba lagi.',
+                          );
+                        }
+                      },
+                      icon: const Icon(
+                        Icons.logout_rounded,
+                        size: 16,
+                      ),
+                      label: const Text(
+                        'Logout',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.danger,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         );

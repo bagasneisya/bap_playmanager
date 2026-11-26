@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
@@ -26,7 +26,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   bool isSaving = false;
   String? errorMessage;
 
-  String selectedPs = 'PS3';
+  String selectedPs = '';
   String selectedRental = 'Di Tempat';
   String selectedPayment = 'Tunai';
 
@@ -46,7 +46,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   bool ktpWajibUntukTransaksi = false;
 
   bool get requiresKtp =>
-      selectedRental == 'Dibawa Pulang' && (selectedDuration ?? 0) > 6;
+      selectedRental == 'Bawa Pulang' && (selectedDuration ?? 0) > 6;
 
   List<Map<String, dynamic>> get unitTersedia {
     return daftarUnit.where((unit) {
@@ -993,10 +993,10 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                     title: 'Bawa Pulang',
                     subtitle: 'Disewa untuk dibawa pulang',
                     icon: Icons.home_outlined,
-                    selected: selectedRental == 'Dibawa Pulang',
+                    selected: selectedRental == 'Bawa Pulang',
                     onTap: () {
                       setState(() {
-                        selectedRental = 'Dibawa Pulang';
+                        selectedRental = 'Bawa Pulang';
                         fotoKtp = null;
                         _syncSelectedDuration();
                       });
@@ -1089,12 +1089,12 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                   ),
                   const SizedBox(width: 12),
                   _selectCard(
-                    title: 'DANA',
+                    title: 'QRIS',
                     subtitle: 'Pembayaran digital',
                     icon: Icons.account_balance_wallet_outlined,
-                    selected: selectedPayment == 'DANA',
+                    selected: selectedPayment == 'QRIS',
                     onTap: () {
-                      setState(() => selectedPayment = 'DANA');
+                      setState(() => selectedPayment = 'QRIS');
                     },
                   ),
                 ],

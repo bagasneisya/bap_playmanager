@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_colors.dart';
 import 'data_ps_screen.dart';
@@ -68,7 +68,8 @@ class _AdminNavigationState extends State<AdminNavigation> {
 
   Widget _buildAdminHeader() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 7, 16, 8),
+      // Padding kiri logo diubah dari 4 menjadi 0.
+      padding: const EdgeInsets.fromLTRB(0, 7, 16, 8),
       child: Row(
         children: [
           Image.asset(
@@ -145,7 +146,9 @@ class _AdminNavigationState extends State<AdminNavigation> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 3),
                   child: Material(
-                    color: isSelected ? AppColors.primary.withValues(alpha: 0.24) : Colors.transparent,
+                    color: isSelected
+                        ? AppColors.primary.withValues(alpha: 0.24)
+                        : Colors.transparent,
                     borderRadius: BorderRadius.circular(16),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
@@ -161,11 +164,26 @@ class _AdminNavigationState extends State<AdminNavigation> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(navigationIcons[index], color: isSelected ? AppColors.cyan : AppColors.muted, size: 19),
+                            Icon(
+                              navigationIcons[index],
+                              color:
+                                  isSelected ? AppColors.cyan : AppColors.muted,
+                              size: 19,
+                            ),
                             const SizedBox(height: 3),
-                            Text(navigationLabels[index], maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: isSelected ? Colors.white : AppColors.muted, fontSize: 9,
-                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500)),
+                            Text(
+                              navigationLabels[index],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color:
+                                    isSelected ? Colors.white : AppColors.muted,
+                                fontSize: 9,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
                           ],
                         ),
                       ),

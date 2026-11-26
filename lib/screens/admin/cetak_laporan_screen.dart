@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:excel/excel.dart' hide Border;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -22,9 +22,9 @@ class LaporanData {
   final int pemasukanTunai;
   final int pengeluaranTunai;
   final int saldoTunai;
-  final int pemasukanDana;
-  final int pengeluaranDana;
-  final int saldoDana;
+  final int pemasukanQRIS;
+  final int pengeluaranQRIS;
+  final int saldoQRIS;
   final int jumlahTransaksi;
   final int jumlahPengeluaran;
   final int jumlahTransfer;
@@ -42,9 +42,9 @@ class LaporanData {
     required this.pemasukanTunai,
     required this.pengeluaranTunai,
     required this.saldoTunai,
-    required this.pemasukanDana,
-    required this.pengeluaranDana,
-    required this.saldoDana,
+    required this.pemasukanQRIS,
+    required this.pengeluaranQRIS,
+    required this.saldoQRIS,
     required this.jumlahTransaksi,
     required this.jumlahPengeluaran,
     required this.jumlahTransfer,
@@ -125,7 +125,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
           headers: ['Metode', 'Masuk', 'Keluar', 'Saldo'],
           data: [
             ['Tunai', _num(d.pemasukanTunai), _num(d.pengeluaranTunai), _num(d.saldoTunai)],
-            ['DANA', _num(d.pemasukanDana), _num(d.pengeluaranDana), _num(d.saldoDana)],
+            ['QRIS', _num(d.pemasukanQRIS), _num(d.pengeluaranQRIS), _num(d.saldoQRIS)],
             ['Total', _num(d.totalPemasukan), _num(d.totalPengeluaran), _num(d.saldoBersih)],
           ],
           headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 9),
@@ -197,7 +197,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
       sheet.appendRow([TextCellValue('')]);
       sheet.appendRow([TextCellValue('Metode'), TextCellValue('Masuk'), TextCellValue('Keluar'), TextCellValue('Saldo')]);
       sheet.appendRow([TextCellValue('Tunai'), IntCellValue(d.pemasukanTunai), IntCellValue(d.pengeluaranTunai), IntCellValue(d.saldoTunai)]);
-      sheet.appendRow([TextCellValue('DANA'), IntCellValue(d.pemasukanDana), IntCellValue(d.pengeluaranDana), IntCellValue(d.saldoDana)]);
+      sheet.appendRow([TextCellValue('QRIS'), IntCellValue(d.pemasukanQRIS), IntCellValue(d.pengeluaranQRIS), IntCellValue(d.saldoQRIS)]);
       sheet.appendRow([TextCellValue('Jumlah transaksi'), IntCellValue(d.jumlahTransaksi)]);
       sheet.appendRow([TextCellValue('Jumlah pengeluaran'), IntCellValue(d.jumlahPengeluaran)]);
       sheet.appendRow([TextCellValue('Jumlah transfer'), IntCellValue(d.jumlahTransfer)]);
@@ -271,7 +271,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
             const SizedBox(height: 17),
             const Text('Rincian pembayaran (Rp)', style: TextStyle(color: Color(0xFF14243B), fontSize: 10, fontWeight: FontWeight.bold)),
             const SizedBox(height: 7),
-            _tableHeader(), _tableRow('Tunai', d.pemasukanTunai, d.pengeluaranTunai, d.saldoTunai), _tableRow('DANA', d.pemasukanDana, d.pengeluaranDana, d.saldoDana), _tableRow('Total', d.totalPemasukan, d.totalPengeluaran, d.saldoBersih, bold: true),
+            _tableHeader(), _tableRow('Tunai', d.pemasukanTunai, d.pengeluaranTunai, d.saldoTunai), _tableRow('QRIS', d.pemasukanQRIS, d.pengeluaranQRIS, d.saldoQRIS), _tableRow('Total', d.totalPemasukan, d.totalPengeluaran, d.saldoBersih, bold: true),
             const SizedBox(height: 16),
             Text('${d.jumlahTransaksi} transaksi pelanggan · ${d.jumlahPengeluaran} pengeluaran · ${d.jumlahTransfer} transfer', style: const TextStyle(color: Color(0xFF718096), fontSize: 9)),
             const SizedBox(height: 5),
