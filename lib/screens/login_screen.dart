@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -127,7 +128,7 @@ class _LoginScreenState extends State<LoginScreen> {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(7),
           ),
           child: Text(
             role,
@@ -510,14 +511,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 10),
 
                             Container(
-                              height: 43,
-                              padding: const EdgeInsets.all(4),
+                              height: 40,
+                              padding: const EdgeInsets.all(2),
                               decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: AppColors.border,
-                                ),
+                                color: AppColors.surfaceLight,
+                                borderRadius: BorderRadius.circular(18),
                               ),
                               child: Row(
                                 children: [
@@ -548,7 +546,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               decoration: _inputDecoration(
                                 hint: 'Masukkan email',
                                 suffixIcon: const Icon(
-                                  Icons.person_outline_rounded,
+                                  CupertinoIcons.person,
                                   color: AppColors.muted,
                                   size: 19,
                                 ),
@@ -589,8 +587,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                         },
                                   icon: Icon(
                                     isPasswordVisible
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
+                                        ? CupertinoIcons.eye
+                                        : CupertinoIcons.eye_slash,
                                     color: AppColors.muted,
                                     size: 19,
                                   ),
@@ -634,9 +632,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ? const SizedBox(
                                         width: 20,
                                         height: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
+                                        child: CircularProgressIndicator.adaptive(
+strokeWidth: 2,
+                                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                                         ),
                                       )
                                     : Text(
@@ -659,7 +657,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(
-                                  Icons.lock_outline_rounded,
+                                  CupertinoIcons.lock,
                                   color: AppColors.cyan,
                                   size: 14,
                                 ),

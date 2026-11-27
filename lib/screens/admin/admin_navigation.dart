@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../theme/app_colors.dart';
+import '../../theme/page_style.dart';
+import '../../widgets/ios_widgets.dart';
 import 'data_ps_screen.dart';
 import 'akun_admin_screen.dart';
 import 'cetak_laporan_screen.dart';
@@ -53,10 +56,10 @@ class _AdminNavigationState extends State<AdminNavigation> {
       ];
 
   final List<IconData> navigationIcons = const [
-    Icons.sports_esports_outlined,
-    Icons.account_balance_wallet_outlined,
-    Icons.receipt_long_outlined,
-    Icons.person_outline_rounded,
+    CupertinoIcons.game_controller,
+    CupertinoIcons.creditcard,
+    CupertinoIcons.doc_text,
+    CupertinoIcons.person,
   ];
 
   final List<String> navigationLabels = const [
@@ -67,26 +70,30 @@ class _AdminNavigationState extends State<AdminNavigation> {
   ];
 
   Widget _buildAdminHeader() {
+    // Logo berbentuk persegi dengan sedikit ruang kosong di tepi kirinya.
+    // Margin kiri dibuat lebih kecil dari padding halaman (20) agar bagian
+    // logo yang terlihat sejajar lurus dengan tulisan judul halaman.
     return Padding(
-      // Padding kiri logo diubah dari 4 menjadi 0.
-      padding: const EdgeInsets.fromLTRB(0, 7, 16, 8),
+      padding: const EdgeInsets.fromLTRB(
+        PageStyle.horizontalPadding - 4,
+        4,
+        PageStyle.horizontalPadding,
+        2,
+      ),
       child: Row(
         children: [
           Image.asset(
             'assets/img/logo1.png',
-            width: 116,
+            width: 48,
             height: 48,
             fit: BoxFit.contain,
           ),
           const Spacer(),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
               color: AppColors.surfaceLight,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: AppColors.border.withValues(alpha: 0.75),
-              ),
             ),
             child: const Text(
               'ADMIN',
@@ -121,79 +128,16 @@ class _AdminNavigationState extends State<AdminNavigation> {
           ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.fromLTRB(12, 5, 12, 7),
-        child: Container(
-          height: 62,
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0B1728),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: AppColors.border.withValues(alpha: 0.8)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.22),
-                blurRadius: 18,
-                offset: const Offset(0, 5),
-              ),
-            ],
-          ),
-          child: Row(
-            children: List.generate(navigationLabels.length, (index) {
-              final isSelected = selectedIndex == index;
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Material(
-                    color: isSelected
-                        ? AppColors.primary.withValues(alpha: 0.24)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () {
-                        setState(() {
-                          selectedIndex = index;
-                          if (index != 1) activeReport = null;
-                        });
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              navigationIcons[index],
-                              color:
-                                  isSelected ? AppColors.cyan : AppColors.muted,
-                              size: 19,
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              navigationLabels[index],
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color:
-                                    isSelected ? Colors.white : AppColors.muted,
-                                fontSize: 9,
-                                fontWeight: isSelected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
+      bottomNavigationBar: IosTabBar(
+        icons: navigationIcons,
+        labels: navigationLabels,
+        currentIndex: selectedIndex,
+        onTap: (index) {
+          setState(() {
+            selectedIndex = index;
+            if (index != 1) activeReport = null;
+          });
+        },
       ),
     );
   }

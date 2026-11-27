@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
+import '../../widgets/ios_widgets.dart';
 import '../../widgets/bukti_foto_widget.dart';
 import '../../services/bukti_penyewaan_service.dart';
 import '../../services/alarm_services.dart';
@@ -257,15 +259,15 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         vertical: 14,
       ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: AppColors.border),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: AppColors.primary),
       ),
     );
@@ -309,7 +311,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     return Expanded(
       child: InkWell(
         onTap: transaksiTersimpanId != null || isSaving ? null : onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.all(13),
@@ -317,7 +319,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
             color: selected
                 ? AppColors.primary.withValues(alpha: 0.12)
                 : AppColors.surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: selected ? AppColors.primary : AppColors.border,
               width: selected ? 1.3 : 1,
@@ -394,7 +396,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: AppColors.border),
         ),
         child: const Text(
@@ -407,24 +409,16 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       );
     }
 
-    return DropdownButtonFormField<int>(
-      initialValue: selectedUnitId,
-      dropdownColor: AppColors.surface,
-      decoration: _inputDecoration('Pilih unit PlayStation'),
-      style: const TextStyle(
-        color: AppColors.text,
-        fontSize: 13,
-      ),
-      icon: const Icon(
-        Icons.keyboard_arrow_down_rounded,
-        color: AppColors.muted,
-      ),
-      items: units.map((unit) {
+    return IosPickerField<int>(
+      hint: 'Pilih unit PlayStation',
+      title: 'Pilih unit PlayStation',
+      value: selectedUnitId,
+      options: units.map((unit) {
         final id = (unit['id'] as num).toInt();
 
-        return DropdownMenuItem<int>(
-          value: id,
-          child: Text('${unit['nomor']} - ${unit['jenis']}'),
+        return MapEntry<int, String>(
+          id,
+          '${unit['nomor']} - ${unit['jenis']}',
         );
       }).toList(),
       onChanged: transaksiTersimpanId != null || isSaving
@@ -446,7 +440,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: AppColors.border),
         ),
         child: const Text(
@@ -493,6 +487,10 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
             fontWeight: FontWeight.w600,
           ),
           showCheckmark: false,
+          pressElevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
         );
       }).toList(),
     );
@@ -508,7 +506,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: AppColors.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: AppColors.primary.withValues(alpha: 0.25),
         ),
@@ -757,7 +755,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
 
   Widget _buildLoadingState() {
     return const Center(
-      child: CircularProgressIndicator(),
+      child: CircularProgressIndicator.adaptive(
+),
     );
   }
 
@@ -793,7 +792,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
             const SizedBox(height: 15),
             ElevatedButton.icon(
               onPressed: loadFormData,
-              icon: const Icon(Icons.refresh_rounded),
+              icon: const Icon(CupertinoIcons.refresh),
               label: const Text('Coba Lagi'),
             ),
           ],
@@ -847,7 +846,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                   padding: const EdgeInsets.all(13),
                   decoration: BoxDecoration(
                     color: AppColors.warning.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(11),
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.all(
                       color: AppColors.warning.withValues(alpha: 0.4),
                     ),
@@ -915,7 +914,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                                   _syncSelectedDuration();
                                 });
                               },
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(18),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 180),
                           width: 150,
@@ -924,7 +923,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                             color: selected
                                 ? AppColors.primary.withValues(alpha: 0.12)
                                 : AppColors.surface,
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(18),
                             border: Border.all(
                               color: selected ? AppColors.primary : AppColors.border,
                               width: selected ? 1.3 : 1,
@@ -935,7 +934,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
-                                Icons.sports_esports_rounded,
+                                CupertinoIcons.game_controller,
                                 color: selected ? AppColors.primary : AppColors.muted,
                                 size: 22,
                               ),
@@ -992,7 +991,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                   _selectCard(
                     title: 'Bawa Pulang',
                     subtitle: 'Disewa untuk dibawa pulang',
-                    icon: Icons.home_outlined,
+                    icon: CupertinoIcons.house,
                     selected: selectedRental == 'Bawa Pulang',
                     onTap: () {
                       setState(() {
@@ -1022,7 +1021,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                   padding: const EdgeInsets.all(13),
                   decoration: BoxDecoration(
                     color: AppColors.warning.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.all(
                       color: AppColors.warning.withValues(alpha: 0.45),
                     ),
@@ -1031,7 +1030,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Icon(
-                        Icons.badge_outlined,
+                        CupertinoIcons.person_crop_rectangle,
                         color: AppColors.warning,
                         size: 21,
                       ),
@@ -1081,7 +1080,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                   _selectCard(
                     title: 'Tunai',
                     subtitle: 'Pembayaran cash',
-                    icon: Icons.payments_outlined,
+                    icon: CupertinoIcons.money_dollar_circle,
                     selected: selectedPayment == 'Tunai',
                     onTap: () {
                       setState(() => selectedPayment = 'Tunai');
@@ -1091,7 +1090,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                   _selectCard(
                     title: 'QRIS',
                     subtitle: 'Pembayaran digital',
-                    icon: Icons.account_balance_wallet_outlined,
+                    icon: CupertinoIcons.creditcard,
                     selected: selectedPayment == 'QRIS',
                     onTap: () {
                       setState(() => selectedPayment = 'QRIS');
@@ -1137,7 +1136,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(13),
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: AppColors.border),
                 ),
                 child: Column(
@@ -1206,14 +1205,14 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                       ? const SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+                          child: CircularProgressIndicator.adaptive(
+strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                           ),
                         )
                       : Icon(
                           transaksiSudahTersimpan
-                              ? Icons.cloud_upload_outlined
+                              ? CupertinoIcons.cloud_upload
                               : Icons.save_outlined,
                           size: 19,
                         ),

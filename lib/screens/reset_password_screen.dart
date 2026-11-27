@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_colors.dart';
@@ -205,13 +206,13 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
         vertical: 20,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(
           color: AppColors.border,
         ),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(
           color: AppColors.primary,
           width: 1.6,
@@ -253,7 +254,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                 ? null
                                 : () => Navigator.pop(context),
                             icon: const Icon(
-                              Icons.arrow_back_rounded,
+                              CupertinoIcons.back,
                               color: AppColors.text,
                             ),
                             tooltip: 'Kembali',
@@ -309,7 +310,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: AppColors.surfaceLight,
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(18),
                             border: Border.all(
                               color: AppColors.border,
                             ),
@@ -317,7 +318,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                           child: Row(
                             children: [
                               const Icon(
-                                Icons.email_outlined,
+                                CupertinoIcons.mail,
                                 color: AppColors.muted,
                                 size: 18,
                               ),
@@ -345,7 +346,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                           decoration: BoxDecoration(
                             color:
                                 AppColors.surfaceLight.withValues(alpha: 0.55),
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(18),
                             border: Border.all(
                               color: AppColors.border,
                             ),
@@ -435,8 +436,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                   ? const SizedBox(
                                       width: 16,
                                       height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
+                                      child: CircularProgressIndicator.adaptive(
+strokeWidth: 2,
                                       ),
                                     )
                                   : Text(
@@ -473,15 +474,15 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                               ),
                               elevation: 0,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(18),
                               ),
                             ),
                             child: isLoading
                                 ? const SizedBox(
                                     height: 22,
                                     width: 22,
-                                    child: CircularProgressIndicator(
-                                      color: Colors.white,
+                                    child: CircularProgressIndicator.adaptive(
+                                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                                       strokeWidth: 2,
                                     ),
                                   )

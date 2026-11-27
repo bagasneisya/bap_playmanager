@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../theme/app_colors.dart';
 
@@ -24,7 +25,7 @@ class TopAlert {
       context,
       message,
       backgroundColor: _errorColor,
-      icon: Icons.error_outline_rounded,
+      icon: CupertinoIcons.exclamationmark_circle,
     );
   }
 
@@ -40,7 +41,7 @@ class TopAlert {
       context,
       message,
       backgroundColor: AppColors.primary,
-      icon: Icons.check_circle_outline_rounded,
+      icon: CupertinoIcons.checkmark_circle,
     );
   }
 
@@ -174,7 +175,7 @@ class TopAlert {
                     child: const Padding(
                       padding: EdgeInsets.all(4),
                       child: Icon(
-                        Icons.close_rounded,
+                        CupertinoIcons.xmark,
                         color: Colors.white,
                         size: 22,
                       ),

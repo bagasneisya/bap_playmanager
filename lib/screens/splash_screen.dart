@@ -155,7 +155,7 @@ class _SplashScreenState extends State<SplashScreen> {
         horizontal: 38,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         child: const SizedBox(
           height: 4,
           child: LinearProgressIndicator(

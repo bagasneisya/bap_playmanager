@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../services/bukti_foto_picker.dart';
 
@@ -33,7 +34,7 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(20),
+          top: Radius.circular(18),
         ),
       ),
       builder: (sheetContext) {
@@ -48,7 +49,7 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: Colors.grey,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -58,7 +59,7 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
                 ),
                 const SizedBox(height: 16),
                 ListTile(
-                  leading: const Icon(Icons.camera_alt_outlined),
+                  leading: const Icon(CupertinoIcons.camera),
                   title: const Text('Ambil dari Kamera'),
                   onTap: () {
                     Navigator.pop(sheetContext);
@@ -66,7 +67,7 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.photo_library_outlined),
+                  leading: const Icon(CupertinoIcons.photo),
                   title: const Text('Pilih dari Galeri'),
                   onTap: () {
                     Navigator.pop(sheetContext);
@@ -129,7 +130,7 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
           height: 190,
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: Theme.of(context).dividerColor,
             ),
@@ -147,7 +148,7 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        Icons.add_a_photo_outlined,
+                        CupertinoIcons.camera,
                         size: 38,
                         color: warnaUtama,
                       ),
@@ -176,11 +177,11 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
                       ? const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(
+                          child: CircularProgressIndicator.adaptive(
                             strokeWidth: 2,
                           ),
                         )
-                      : const Icon(Icons.photo_camera_outlined),
+                      : const Icon(CupertinoIcons.camera),
                   label: Text(
                     widget.foto == null ? 'Pilih Foto' : 'Ganti Foto',
                   ),
@@ -193,7 +194,7 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
                   onPressed:
                       _isLoading ? null : () => widget.onFotoChanged(null),
                   icon: const Icon(
-                    Icons.delete_outline,
+                    CupertinoIcons.trash,
                     color: Colors.red,
                   ),
                 ),

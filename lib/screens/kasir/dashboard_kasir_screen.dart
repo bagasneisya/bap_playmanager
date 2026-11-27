@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../theme/app_colors.dart';
 
@@ -44,13 +45,13 @@ class DashboardKasirScreen extends StatelessWidget {
                   height: 43,
                   decoration: BoxDecoration(
                     color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(13),
+                    borderRadius: BorderRadius.circular(18),
                     border: Border.all(
                       color: AppColors.border,
                     ),
                   ),
                   child: const Icon(
-                    Icons.notifications_none_rounded,
+                    CupertinoIcons.bell,
                     color: AppColors.text,
                     size: 22,
                   ),
@@ -73,7 +74,7 @@ class DashboardKasirScreen extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(18),
               ),
               child: Row(
                 children: [
@@ -106,7 +107,7 @@ class DashboardKasirScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   const Icon(
-                    Icons.sports_esports_rounded,
+                    CupertinoIcons.game_controller,
                     color: Colors.white,
                     size: 48,
                   ),
@@ -140,25 +141,25 @@ class DashboardKasirScreen extends StatelessWidget {
                 _SummaryCard(
                   title: 'Transaksi Hari Ini',
                   value: '0',
-                  icon: Icons.receipt_long_outlined,
+                  icon: CupertinoIcons.doc_text,
                   iconColor: Color(0xFF45A5FF),
                 ),
                 _SummaryCard(
                   title: 'Rental Berlangsung',
                   value: '0',
-                  icon: Icons.gamepad_outlined,
+                  icon: CupertinoIcons.game_controller,
                   iconColor: Color(0xFF28C89A),
                 ),
                 _SummaryCard(
                   title: 'PS Digunakan',
                   value: '0',
-                  icon: Icons.sports_esports_outlined,
+                  icon: CupertinoIcons.game_controller,
                   iconColor: Color(0xFFFFB547),
                 ),
                 _SummaryCard(
                   title: 'Pendapatan Hari Ini',
                   value: 'Rp0',
-                  icon: Icons.account_balance_wallet_outlined,
+                  icon: CupertinoIcons.creditcard,
                   iconColor: Color(0xFFB18AFF),
                 ),
               ],
@@ -199,7 +200,7 @@ class DashboardKasirScreen extends StatelessWidget {
               ),
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: AppColors.border,
                 ),
@@ -207,7 +208,7 @@ class DashboardKasirScreen extends StatelessWidget {
               child: const Column(
                 children: [
                   Icon(
-                    Icons.sports_esports_outlined,
+                    CupertinoIcons.game_controller,
                     color: AppColors.muted,
                     size: 37,
                   ),
@@ -262,7 +263,7 @@ class _SummaryCard extends StatelessWidget {
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: AppColors.border,
         ),
@@ -280,7 +281,7 @@ class _SummaryCard extends StatelessWidget {
               ),
               const Spacer(),
               const Icon(
-                Icons.more_horiz_rounded,
+                CupertinoIcons.ellipsis,
                 color: AppColors.muted,
                 size: 18,
               ),

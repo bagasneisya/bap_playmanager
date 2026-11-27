@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:excel/excel.dart' hide Border;
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -221,7 +222,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
       backgroundColor: AppColors.background,
       body: SafeArea(child: Column(children: [
         Padding(padding: const EdgeInsets.fromLTRB(16, 18, 18, 12), child: Row(children: [
-          IconButton(onPressed: widget.onBack, icon: const Icon(Icons.arrow_back, color: AppColors.muted)),
+          IconButton(onPressed: widget.onBack, icon: const Icon(CupertinoIcons.back, color: AppColors.muted)),
           const SizedBox(width: 2),
           const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Cetak laporan', style: TextStyle(color: AppColors.text, fontSize: 21, fontWeight: FontWeight.bold)),
@@ -231,7 +232,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
         Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 18), children: [
           Row(children: [Expanded(child: Text(d.periode, style: const TextStyle(color: AppColors.muted, fontSize: 10))), const Text('Pratinjau · A4', style: TextStyle(color: AppColors.cyan, fontSize: 10))]),
           const SizedBox(height: 8),
-          Container(padding: const EdgeInsets.all(17), decoration: BoxDecoration(color: const Color(0xFFF4F7FC), borderRadius: BorderRadius.circular(9), border: Border.all(color: AppColors.cyan, width: 1.5)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(padding: const EdgeInsets.all(17), decoration: BoxDecoration(color: const Color(0xFFF4F7FC), borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.cyan, width: 1.5)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -245,7 +246,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
                     height: 42,
                     decoration: BoxDecoration(
                       color: const Color(0xFF07172B),
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(18),
                     ),
                     alignment: Alignment.center,
                     child: const Text(
@@ -257,7 +258,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
                     ),
                   ),
                 ),
-                const Icon(Icons.sports_esports_outlined, color: AppColors.primary),
+                const Icon(CupertinoIcons.game_controller, color: AppColors.primary),
               ],
             ),
             const SizedBox(height: 14), const Divider(color: AppColors.primary, thickness: 2),
@@ -285,14 +286,15 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
           const SizedBox(height: 18),
           const Text('Format ekspor', style: TextStyle(color: AppColors.text, fontSize: 13, fontWeight: FontWeight.bold)),
           const SizedBox(height: 9),
-          Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.border)), child: Row(children: [Expanded(child: _formatButton('PDF', true)), Expanded(child: _formatButton('Excel', false))])),
+          Container(padding: const EdgeInsets.all(4), decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: AppColors.border)), child: Row(children: [Expanded(child: _formatButton('PDF', true)), Expanded(child: _formatButton('Excel', false))])),
           const SizedBox(height: 9),
           Text(isPdf ? 'Cetak dan simpan laporan dalam format PDF.' : 'Unduh data laporan dalam format Excel (.xlsx).', style: const TextStyle(color: AppColors.muted, fontSize: 10)),
           const SizedBox(height: 13),
-          SizedBox(height: 48, child: ElevatedButton.icon(onPressed: isWorking ? null : (isPdf ? _printPdf : _saveExcel), icon: Icon(isPdf ? Icons.print_outlined : Icons.table_view_outlined, size: 18), label: Text(isPdf ? 'Cetak laporan' : 'Unduh Excel'), style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))))),
+          SizedBox(height: 48, child: ElevatedButton.icon(onPressed: isWorking ? null : (isPdf ? _printPdf : _saveExcel), icon: Icon(isPdf ? CupertinoIcons.printer : Icons.table_view_outlined, size: 18), label: Text(isPdf ? 'Cetak laporan' : 'Unduh Excel'), style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))))),
           const SizedBox(height: 10),
           Row(children: [Expanded(child: OutlinedButton.icon(onPressed: isWorking ? null : _savePdf, icon: const Icon(Icons.download_outlined, size: 17), label: const Text('Simpan PDF'), style: OutlinedButton.styleFrom(foregroundColor: AppColors.text, side: const BorderSide(color: AppColors.border), padding: const EdgeInsets.symmetric(vertical: 14)))), const SizedBox(width: 10), Expanded(child: OutlinedButton.icon(onPressed: isWorking ? null : _saveExcel, icon: const Icon(Icons.download_outlined, size: 17), label: const Text('Unduh Excel'), style: OutlinedButton.styleFrom(foregroundColor: AppColors.text, side: const BorderSide(color: AppColors.border), padding: const EdgeInsets.symmetric(vertical: 14))))]),
-          if (isWorking) const Padding(padding: EdgeInsets.only(top: 12), child: Center(child: CircularProgressIndicator(color: AppColors.primary))),
+          if (isWorking) const Padding(padding: EdgeInsets.only(top: 12), child: Center(child: CircularProgressIndicator.adaptive(
+valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary)))),
         ])),
       ])),
     );
@@ -301,5 +303,5 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
   Widget _previewRow(String label, String value, {bool blue = false}) => Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [Expanded(child: Text(label, style: const TextStyle(color: Color(0xFF26364B), fontSize: 10))), Text(value, style: TextStyle(color: blue ? AppColors.primary : const Color(0xFF26364B), fontSize: 10, fontWeight: FontWeight.w600))]));
   Widget _tableHeader() => Container(color: const Color(0xFFDCE7F5), padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6), child: const Row(children: [Expanded(child: Text('Metode', style: TextStyle(color: Color(0xFF26364B), fontSize: 8, fontWeight: FontWeight.bold))), Expanded(child: Text('Masuk', textAlign: TextAlign.right, style: TextStyle(color: Color(0xFF26364B), fontSize: 8, fontWeight: FontWeight.bold))), Expanded(child: Text('Keluar', textAlign: TextAlign.right, style: TextStyle(color: Color(0xFF26364B), fontSize: 8, fontWeight: FontWeight.bold))), Expanded(child: Text('Saldo', textAlign: TextAlign.right, style: TextStyle(color: Color(0xFF26364B), fontSize: 8, fontWeight: FontWeight.bold)))]));
   Widget _tableRow(String name, int masuk, int keluar, int saldo, {bool bold = false}) => Container(color: bold ? const Color(0xFFE8EFF8) : Colors.transparent, padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6), child: Row(children: [Expanded(child: Text(name, style: TextStyle(color: const Color(0xFF26364B), fontSize: 8, fontWeight: bold ? FontWeight.bold : FontWeight.normal))), Expanded(child: Text(_num(masuk), textAlign: TextAlign.right, style: TextStyle(color: const Color(0xFF26364B), fontSize: 8, fontWeight: bold ? FontWeight.bold : FontWeight.normal))), Expanded(child: Text(_num(keluar), textAlign: TextAlign.right, style: TextStyle(color: const Color(0xFF26364B), fontSize: 8, fontWeight: bold ? FontWeight.bold : FontWeight.normal))), Expanded(child: Text(_num(saldo), textAlign: TextAlign.right, style: TextStyle(color: const Color(0xFF26364B), fontSize: 8, fontWeight: bold ? FontWeight.bold : FontWeight.normal)))]));
-  Widget _formatButton(String label, bool pdf) { final selected = isPdf == pdf; return InkWell(onTap: () => setState(() => isPdf = pdf), borderRadius: BorderRadius.circular(9), child: Container(padding: const EdgeInsets.symmetric(vertical: 12), decoration: BoxDecoration(color: selected ? AppColors.primary : Colors.transparent, borderRadius: BorderRadius.circular(9)), child: Center(child: Text(label, style: TextStyle(color: selected ? Colors.white : AppColors.muted, fontSize: 11, fontWeight: FontWeight.w700))))); }
+  Widget _formatButton(String label, bool pdf) { final selected = isPdf == pdf; return InkWell(onTap: () => setState(() => isPdf = pdf), borderRadius: BorderRadius.circular(18), child: Container(padding: const EdgeInsets.symmetric(vertical: 12), decoration: BoxDecoration(color: selected ? AppColors.primary : Colors.transparent, borderRadius: BorderRadius.circular(18)), child: Center(child: Text(label, style: TextStyle(color: selected ? Colors.white : AppColors.muted, fontSize: 11, fontWeight: FontWeight.w700))))); }
 }

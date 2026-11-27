@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../theme/app_colors.dart';
 
@@ -46,6 +47,10 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
         color: selected ? AppColors.primary : AppColors.border,
       ),
       showCheckmark: false,
+      pressElevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+      ),
       labelStyle: TextStyle(
         color: selected ? Colors.white : AppColors.muted,
         fontSize: 10,
@@ -101,7 +106,7 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
                   fontSize: 12,
                 ),
                 prefixIcon: const Icon(
-                  Icons.search_rounded,
+                  CupertinoIcons.search,
                   color: AppColors.muted,
                   size: 20,
                 ),
@@ -112,7 +117,7 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
                           setState(() {});
                         },
                         icon: const Icon(
-                          Icons.close_rounded,
+                          CupertinoIcons.xmark,
                           color: AppColors.muted,
                           size: 18,
                         ),
@@ -121,19 +126,19 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
                 filled: true,
                 fillColor: AppColors.surface,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(18),
                   borderSide: const BorderSide(
                     color: AppColors.border,
                   ),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(18),
                   borderSide: const BorderSide(
                     color: AppColors.border,
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(18),
                   borderSide: const BorderSide(
                     color: AppColors.primary,
                   ),
@@ -175,7 +180,7 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(13),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: AppColors.border,
                 ),
@@ -189,10 +194,10 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
                       color: AppColors.primary.withValues(
                         alpha: 0.12,
                       ),
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(18),
                     ),
                     child: const Icon(
-                      Icons.receipt_long_outlined,
+                      CupertinoIcons.doc_text,
                       color: AppColors.primary,
                       size: 22,
                     ),
@@ -222,7 +227,7 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
                     ),
                   ),
                   const Icon(
-                    Icons.history_rounded,
+                    CupertinoIcons.clock,
                     color: AppColors.muted,
                     size: 25,
                   ),
@@ -265,7 +270,7 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
               ),
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(13),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: AppColors.border,
                 ),
@@ -273,7 +278,7 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
               child: Column(
                 children: [
                   const Icon(
-                    Icons.receipt_long_outlined,
+                    CupertinoIcons.doc_text,
                     color: AppColors.muted,
                     size: 42,
                   ),

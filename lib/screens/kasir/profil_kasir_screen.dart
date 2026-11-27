@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
+import '../../widgets/ios_widgets.dart';
 import '../../services/supabase_services.dart';
 import '../login_screen.dart';
 
@@ -92,7 +94,7 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
     showDialog(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
+        return IosAlertDialog(
           backgroundColor: AppColors.surface,
           title: const Text(
             'Keluar dari akun?',
@@ -159,7 +161,7 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
             height: 39,
             decoration: BoxDecoration(
               color: AppColors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(18),
             ),
             child: Icon(
               icon,
@@ -234,7 +236,7 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
             ),
           ),
           child: const Icon(
-            Icons.person_rounded,
+            CupertinoIcons.person_fill,
             color: AppColors.primary,
             size: 45,
           ),
@@ -261,7 +263,7 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
           ),
           decoration: BoxDecoration(
             color: AppColors.primary.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(18),
           ),
           child: Text(
             role.toUpperCase(),
@@ -284,7 +286,7 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
           ),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: AppColors.border,
             ),
@@ -292,7 +294,7 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
           child: Column(
             children: [
               _profileItem(
-                icon: Icons.person_outline_rounded,
+                icon: CupertinoIcons.person,
                 title: 'Nama Pengguna',
                 value: fullName,
               ),
@@ -301,7 +303,7 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
                 height: 1,
               ),
               _profileItem(
-                icon: Icons.email_outlined,
+                icon: CupertinoIcons.mail,
                 title: 'Email',
                 value: email,
               ),
@@ -310,7 +312,7 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
                 height: 1,
               ),
               _profileItem(
-                icon: Icons.badge_outlined,
+                icon: CupertinoIcons.person_crop_rectangle,
                 title: 'Hak Akses',
                 value: role.toUpperCase(),
               ),
@@ -330,11 +332,11 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
                 ? const SizedBox(
                     width: 17,
                     height: 17,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
+                    child: CircularProgressIndicator.adaptive(
+strokeWidth: 2,
                     ),
                   )
-                : const Icon(Icons.logout_rounded),
+                : const Icon(CupertinoIcons.square_arrow_right),
             label: Text(
               isLoggingOut ? 'Sedang keluar...' : 'Keluar dari Akun',
             ),
@@ -344,7 +346,7 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
                 color: Colors.redAccent,
               ),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(18),
               ),
             ),
           ),
@@ -391,8 +393,8 @@ class _ProfilKasirScreenState extends State<ProfilKasirScreen> {
                   return const Padding(
                     padding: EdgeInsets.all(50),
                     child: Center(
-                      child: CircularProgressIndicator(
-                        color: AppColors.primary,
+                      child: CircularProgressIndicator.adaptive(
+valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
                       ),
                     ),
                   );

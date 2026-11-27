@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_colors.dart';
+import '../widgets/ios_widgets.dart';
 import '../services/supabase_services.dart';
 import '../widgets/top_alert.dart';
 
@@ -58,9 +60,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) => IosAlertDialog(
           backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -71,7 +73,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   color: AppColors.success.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.check_circle_outline_rounded, color: AppColors.success, size: 38),
+                child: const Icon(CupertinoIcons.checkmark_circle, color: AppColors.success, size: 38),
               ),
               const SizedBox(height: 20),
               const Text(
@@ -98,7 +100,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                   ),
                   child: const Text('Kembali ke Login', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
@@ -120,16 +122,16 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     return InputDecoration(
       hintText: hint,
       hintStyle: const TextStyle(color: AppColors.muted, fontSize: 14),
-      prefixIcon: const Icon(Icons.lock_outline_rounded, color: AppColors.muted, size: 20),
+      prefixIcon: const Icon(CupertinoIcons.lock, color: AppColors.muted, size: 20),
       suffixIcon: IconButton(
         onPressed: isLoading ? null : toggle,
-        icon: Icon(visible ? Icons.visibility_off_outlined : Icons.visibility_outlined, color: AppColors.muted, size: 20),
+        icon: Icon(visible ? CupertinoIcons.eye_slash : CupertinoIcons.eye, color: AppColors.muted, size: 20),
       ),
       filled: true,
       fillColor: AppColors.surfaceLight,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: AppColors.border)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
     );
   }
 
@@ -145,7 +147,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             children: [
               IconButton(
                 onPressed: isLoading ? null : () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back_rounded, color: AppColors.text),
+                icon: const Icon(CupertinoIcons.back, color: AppColors.text),
                 padding: EdgeInsets.zero,
                 alignment: Alignment.centerLeft,
               ),
@@ -185,7 +187,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
               const Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.info_outline_rounded, color: AppColors.cyan, size: 17),
+                  Icon(CupertinoIcons.info, color: AppColors.cyan, size: 17),
                   SizedBox(width: 8),
                   Expanded(child: Text('Password harus terdiri dari minimal 8 karakter.', style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.5))),
                 ],
@@ -201,10 +203,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     foregroundColor: Colors.white,
                     disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.5),
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                   ),
                   child: isLoading
-                      ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                      ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator.adaptive(valueColor: AlwaysStoppedAnimation<Color>(Colors.white), strokeWidth: 2))
                       : const Text('Simpan Password Baru', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
                 ),
               ),

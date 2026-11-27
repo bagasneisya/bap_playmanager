@@ -1,8 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
 import 'cetak_laporan_screen.dart';
+import '../../theme/page_style.dart';
+import '../../widgets/ios_widgets.dart';
+import '../../widgets/page_header.dart';
+import '../../widgets/period_filter.dart';
 
 class KeuanganScreen extends StatefulWidget {
   final ValueChanged<String>? onOpenHistory;
@@ -75,6 +80,9 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
   bool _isInSelectedPeriod(dynamic value) {
     if (value == null) return false;
+
+    // 'Semua' = seluruh data tanpa batas tanggal.
+    if (selectedPeriod == PeriodRange.all) return true;
 
     final date = DateTime.tryParse(value.toString())?.toLocal();
 
@@ -355,6 +363,9 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
     ];
 
     switch (selectedPeriod) {
+      case 'Semua':
+        return 'Semua waktu';
+
       case 'Minggu':
         final lastDay = periodEnd.subtract(
           const Duration(days: 1),
@@ -383,39 +394,14 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
     );
   }
 
-  Future<void> _selectDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: selectedDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-      helpText: 'Pilih tanggal laporan',
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.dark(
-              primary: AppColors.primary,
-              surface: AppColors.surface,
-              onSurface: AppColors.text,
-            ),
-          ),
-          child: child!,
-        );
-      },
-    );
-
-    if (picked == null || !mounted) return;
-
-    setState(() {
-      selectedDate = picked;
-    });
-  }
-
   Future<void> showExpenseForm() async {
     final descriptionController = TextEditingController();
     final amountController = TextEditingController();
 
     String source = 'Tunai';
+
+    // Tanggal otomatis terisi hari ini, bisa diganti jika perlu.
+    DateTime entryDate = DateTime.now();
 
     await showModalBottomSheet(
       context: context,
@@ -423,7 +409,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(24),
+          top: Radius.circular(18),
         ),
       ),
       builder: (sheetContext) {
@@ -460,6 +446,16 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
+                    _fieldLabel('Tanggal'),
+                    const SizedBox(height: 9),
+                    ScheduleDateField(
+                      date: entryDate,
+                      enabled: !isSaving,
+                      onChanged: (value) {
+                        setSheetState(() => entryDate = value);
+                      },
+                    ),
+                    const SizedBox(height: 20),
                     _fieldLabel('Sumber Saldo'),
                     const SizedBox(height: 9),
                     _choiceRow(
@@ -533,6 +529,19 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                                   },
                                 );
 
+                                // Menyimpan ke tanggal pilihan.
+                                final dateSaved =
+                                    await DateStamp.applyToLatestRow(
+                                  supabase,
+                                  table: 'pengeluaran',
+                                  match: {
+                                    'keterangan': description,
+                                    'nominal': amount,
+                                    'sumber_saldo': source,
+                                  },
+                                  date: entryDate,
+                                );
+
                                 if (!mounted || !sheetContext.mounted) return;
 
                                 Navigator.pop(sheetContext);
@@ -542,7 +551,10 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                                 if (!mounted) return;
 
                                 _showMessage(
-                                  'Pengeluaran berhasil disimpan.',
+                                  dateSaved
+                                      ? 'Pengeluaran berhasil disimpan.'
+                                      : 'Pengeluaran tersimpan, tetapi '
+                                          'tanggalnya belum dapat diubah.',
                                 );
                               } catch (error) {
                                 if (!mounted) return;
@@ -580,13 +592,16 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
     final amountController = TextEditingController();
 
+    // Tanggal otomatis terisi hari ini, bisa diganti jika perlu.
+    DateTime entryDate = DateTime.now();
+
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(24),
+          top: Radius.circular(18),
         ),
       ),
       builder: (sheetContext) {
@@ -626,6 +641,16 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
+                    _fieldLabel('Tanggal'),
+                    const SizedBox(height: 9),
+                    ScheduleDateField(
+                      date: entryDate,
+                      enabled: !isSaving,
+                      onChanged: (value) {
+                        setSheetState(() => entryDate = value);
+                      },
+                    ),
+                    const SizedBox(height: 18),
                     _fieldLabel('Dari Sumber Saldo'),
                     const SizedBox(height: 9),
                     _choiceRow(
@@ -649,13 +674,13 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       ),
                       decoration: BoxDecoration(
                         color: AppColors.surfaceLight,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(18),
                         border: Border.all(color: AppColors.border),
                       ),
                       child: Row(
                         children: [
                           const Icon(
-                            Icons.arrow_forward_rounded,
+                            CupertinoIcons.arrow_right,
                             color: AppColors.cyan,
                             size: 19,
                           ),
@@ -751,6 +776,18 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                                   },
                                 );
 
+                                // Menyimpan ke tanggal pilihan.
+                                final dateSaved =
+                                    await DateStamp.applyToLatestRow(
+                                  supabase,
+                                  table: 'transfer_saldo',
+                                  match: {
+                                    'sumber_saldo': fromSource,
+                                    'nominal': amount,
+                                  },
+                                  date: entryDate,
+                                );
+
                                 if (!mounted || !sheetContext.mounted) return;
 
                                 Navigator.pop(sheetContext);
@@ -764,6 +801,13 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                                   toSource,
                                   amount,
                                 );
+
+                                if (!dateSaved) {
+                                  _showMessage(
+                                    'Transfer tersimpan, tetapi tanggalnya '
+                                    'belum dapat diubah.',
+                                  );
+                                }
                               } catch (error) {
                                 if (!mounted) return;
 
@@ -798,7 +842,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
     showDialog(
       context: context,
       builder: (dialogContext) {
-        return AlertDialog(
+        return IosAlertDialog(
           backgroundColor: AppColors.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
@@ -854,7 +898,9 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
       (total, item) => total + _amount(item['nominal']),
     );
     final data = LaporanData(
-      periode: '${_dateLabel(selectedDate)} · $selectedPeriod',
+      periode: selectedPeriod == PeriodRange.all
+          ? 'Semua waktu'
+          : '${_dateLabel(selectedDate)} · $selectedPeriod',
       tanggalCetak: printedAt,
       adminEmail: supabase.auth.currentUser?.email ?? 'Admin',
       filterLabel: 'Semua PS · Semua pembayaran · Semua KTP',
@@ -883,11 +929,11 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   static Widget _sheetHandle() {
     return Center(
       child: Container(
-        width: 42,
-        height: 4,
+        width: 36,
+        height: 5,
         decoration: BoxDecoration(
-          color: AppColors.border,
-          borderRadius: BorderRadius.circular(10),
+          color: AppColors.muted.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(3),
         ),
       ),
     );
@@ -918,11 +964,11 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
         vertical: 16,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(
           color: AppColors.primary,
           width: 1.4,
@@ -954,7 +1000,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                 color: selected
                     ? AppColors.primary.withValues(alpha: 0.14)
                     : AppColors.surfaceLight,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
                   color: selected ? AppColors.primary : AppColors.border,
                 ),
@@ -990,7 +1036,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           foregroundColor: Colors.white,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(18),
           ),
         ),
         child: Text(
@@ -1020,13 +1066,13 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(18),
         child: Container(
           width: double.infinity,
           padding: const EdgeInsets.all(17),
           decoration: BoxDecoration(
             color: backgroundColor ?? AppColors.surface,
-            borderRadius: BorderRadius.circular(17),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: accent.withValues(alpha: 0.65),
             ),
@@ -1050,7 +1096,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                   ),
                   if (onTap != null)
                     Icon(
-                      Icons.north_east_rounded,
+                      CupertinoIcons.arrow_up_right,
                       color: accent,
                       size: 15,
                     ),
@@ -1114,52 +1160,6 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
     );
   }
 
-  Widget _periodSelector() {
-    const periods = ['Hari', 'Minggu', 'Bulan', 'Tahun'];
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: periods.map((period) {
-          final selected = selectedPeriod == period;
-
-          return Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  selectedPeriod = period;
-                });
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: BoxDecoration(
-                  color: selected ? AppColors.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Center(
-                  child: Text(
-                    period,
-                    style: TextStyle(
-                      color: selected ? Colors.white : AppColors.muted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
   Widget _actionButton({
     required IconData icon,
     required String label,
@@ -1183,7 +1183,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                     color: AppColors.border,
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                 ),
               )
@@ -1199,7 +1199,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                   foregroundColor: Colors.white,
                   elevation: 0,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                 ),
               ),
@@ -1209,50 +1209,23 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
   Widget _buildContent() {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      padding: const EdgeInsets.fromLTRB(
+        PageStyle.horizontalPadding,
+        0,
+        PageStyle.horizontalPadding,
+        24,
+      ),
       children: [
-        _periodSelector(),
-        const SizedBox(height: 17),
-
-        // PILIH TANGGAL LAPORAN
-
-        GestureDetector(
-          onTap: _selectDate,
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 13,
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceLight,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.calendar_month_outlined,
-                  color: AppColors.cyan,
-                  size: 19,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _dateLabel(selectedDate),
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                const Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: AppColors.muted,
-                ),
-              ],
-            ),
-          ),
+        // FILTER PERIODE (SEMUA / HARI / MINGGU / BULAN / TAHUN)
+        PeriodFilterBar(
+          period: selectedPeriod,
+          date: selectedDate,
+          onPeriodChanged: (value) {
+            setState(() => selectedPeriod = value);
+          },
+          onDateChanged: (value) {
+            setState(() => selectedDate = value);
+          },
         ),
 
         const SizedBox(height: 18),
@@ -1270,7 +1243,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           secondAmount: danaIncome,
           accent: const Color(0xFF22C55E),
           backgroundColor: const Color(0xFF22C55E).withValues(alpha: 0.09),
-          icon: Icons.trending_up_rounded,
+          icon: CupertinoIcons.arrow_up_right,
           onTap: () => widget.onOpenHistory?.call('Pelanggan'),
         ),
 
@@ -1289,7 +1262,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           secondAmount: danaExpense,
           accent: const Color(0xFFEF5350),
           backgroundColor: const Color(0xFFEF5350).withValues(alpha: 0.09),
-          icon: Icons.trending_down_rounded,
+          icon: CupertinoIcons.arrow_down_right,
           onTap: () => widget.onOpenHistory?.call('Pengeluaran'),
         ),
 
@@ -1306,7 +1279,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           secondAmount: danaNetBalance,
           accent: const Color(0xFF3B82F6),
           backgroundColor: const Color(0xFF1D4ED8).withValues(alpha: 0.18),
-          icon: Icons.account_balance_wallet_outlined,
+          icon: CupertinoIcons.creditcard,
         ),
 
         const SizedBox(height: 20),
@@ -1316,13 +1289,13 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
         Row(
           children: [
             _actionButton(
-              icon: Icons.swap_horiz_rounded,
+              icon: CupertinoIcons.arrow_swap,
               label: 'Transfer Saldo',
               onPressed: () => widget.onOpenHistory?.call('Transfer'),
             ),
             const SizedBox(width: 10),
             _actionButton(
-              icon: Icons.add_rounded,
+              icon: CupertinoIcons.add,
               label: 'Pengeluaran',
               onPressed: showExpenseForm,
               outlined: true,
@@ -1340,7 +1313,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           child: OutlinedButton.icon(
             onPressed: showReportPreview,
             icon: const Icon(
-              Icons.print_outlined,
+              CupertinoIcons.printer,
               size: 18,
             ),
             label: const Text(
@@ -1354,7 +1327,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
               foregroundColor: AppColors.text,
               side: const BorderSide(color: AppColors.border),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(18),
               ),
             ),
           ),
@@ -1370,51 +1343,15 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
     return SafeArea(
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'ADMIN',
-                        style: TextStyle(
-                          color: AppColors.cyan,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      SizedBox(height: 7),
-                      Text(
-                        'Keuangan rental',
-                        style: TextStyle(
-                          color: AppColors.text,
-                          fontSize: 23,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 5),
-                      Text(
-                        'Pantau arus uang, jaga saldo tetap terkendali.',
-                        style: TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          const PageHeader(
+            title: 'Keuangan Rental',
+            subtitle: 'Pantau arus uang, jaga saldo tetap terkendali.',
           ),
           Expanded(
             child: isLoading
                 ? const Center(
-                    child: CircularProgressIndicator(
-                      color: AppColors.primary,
+                    child: CircularProgressIndicator.adaptive(
+valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
                     ),
                   )
                 : errorMessage != null
@@ -1449,7 +1386,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                               const SizedBox(height: 16),
                               ElevatedButton.icon(
                                 onPressed: loadFinancialData,
-                                icon: const Icon(Icons.refresh),
+                                icon: const Icon(CupertinoIcons.refresh),
                                 label: const Text('Coba Lagi'),
                               ),
                             ],

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
@@ -335,7 +336,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -346,10 +347,10 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(18),
                 ),
                 child: const Icon(
-                  Icons.receipt_long_rounded,
+                  CupertinoIcons.doc_text,
                   color: Colors.white,
                   size: 24,
                 ),
@@ -362,7 +363,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
                 ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(30),
+                  borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(
                   children: [
@@ -436,7 +437,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
   Widget _buildCustomerCard() {
     return _sectionCard(
       title: 'Informasi Pelanggan',
-      icon: Icons.person_outline_rounded,
+      icon: CupertinoIcons.person,
       children: [
         _infoRow('Nama pelanggan', customerName),
         _infoRow('Nomor telepon', customerPhone),
@@ -447,7 +448,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
   Widget _buildRentalCard() {
     return _sectionCard(
       title: 'Informasi Penyewaan',
-      icon: Icons.sports_esports_rounded,
+      icon: CupertinoIcons.game_controller,
       children: [
         _infoRow('Unit PlayStation', playStation),
         _infoRow('Jenis PlayStation', playStationType),
@@ -461,7 +462,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
   Widget _buildPaymentCard() {
     return _sectionCard(
       title: 'Rincian Pembayaran',
-      icon: Icons.account_balance_wallet_outlined,
+      icon: CupertinoIcons.creditcard,
       children: [
         _infoRow('Metode pembayaran', paymentMethod),
         const SizedBox(height: 12),
@@ -469,7 +470,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: AppColors.primary.withValues(alpha: 0.09),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: AppColors.primary.withValues(alpha: 0.2),
             ),
@@ -509,7 +510,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
   }) {
     return _sectionCard(
       title: title,
-      icon: jenis == 'KTP' ? Icons.badge_outlined : Icons.image_outlined,
+      icon: jenis == 'KTP' ? CupertinoIcons.person_crop_rectangle : CupertinoIcons.photo,
       children: [
         if (!available)
           _buildEvidenceUnavailable(jenis)
@@ -530,7 +531,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
               return Column(
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(18),
                     child: Image.network(
                       snapshot.data!,
                       width: double.infinity,
@@ -582,11 +583,11 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
       height: 190,
       decoration: BoxDecoration(
         color: const Color(0xFF101E32),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: const Center(
-        child: CircularProgressIndicator(
-          color: AppColors.cyan,
+        child: CircularProgressIndicator.adaptive(
+valueColor: AlwaysStoppedAnimation<Color>(AppColors.cyan),
         ),
       ),
     );
@@ -598,7 +599,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: const Color(0xFF101E32),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -630,13 +631,13 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: const Color(0xFF101E32),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
       ),
       child: const Column(
         children: [
           Icon(
-            Icons.warning_amber_rounded,
+            CupertinoIcons.exclamationmark_triangle,
             color: Color(0xFFFFC857),
             size: 35,
           ),
@@ -669,7 +670,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: const Color(0xFF10243B),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: AppColors.border,
         ),
@@ -678,7 +679,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Icon(
-            Icons.info_outline_rounded,
+            CupertinoIcons.info,
             color: AppColors.cyan,
             size: 19,
           ),
@@ -711,7 +712,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
       padding: const EdgeInsets.all(17),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(17),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: AppColors.border,
         ),

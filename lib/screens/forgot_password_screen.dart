@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_colors.dart';
@@ -26,20 +27,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     super.dispose();
   }
 
-  // Menampilkan notifikasi error.
   void _showError(String message) {
     if (!mounted) return;
     TopAlert.error(context, message);
   }
 
-  // Memeriksa format email.
   bool _isValidEmail(String email) {
     return RegExp(
       r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
     ).hasMatch(email);
   }
 
-  // Mengirim OTP pemulihan password melalui Supabase.
   Future<void> sendResetRequest() async {
     if (isLoading) return;
 
@@ -66,7 +64,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
       if (!mounted) return;
 
-      // Membuka halaman verifikasi OTP.
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -87,7 +84,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           'Tunggu sebentar sebelum meminta kode OTP lagi.',
         );
       } else {
-        // Membaca pesan error dari server jika berbentuk JSON.
         final rawMessage = error.message;
         String serverMessage = rawMessage;
         String? serverCode;
@@ -100,7 +96,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             serverCode = decoded['code']?.toString();
           }
         } catch (_) {
-          // Jika bukan JSON, gunakan pesan asli.
+          // Gunakan pesan asli jika bukan JSON.
         }
 
         debugPrint('Password recovery error code: $serverCode');
@@ -137,7 +133,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     }
   }
 
-  // Mengatur tampilan input email.
   InputDecoration inputDecoration({
     required String hint,
     required IconData icon,
@@ -160,13 +155,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         vertical: 17,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(
           color: AppColors.border,
         ),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(
           color: AppColors.primary,
           width: 1.5,
@@ -188,20 +183,16 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Tombol kembali di bagian atas.
               IconButton(
                 onPressed: isLoading ? null : () => Navigator.pop(context),
                 icon: const Icon(
-                  Icons.arrow_back_rounded,
+                  CupertinoIcons.back,
                   color: AppColors.text,
                 ),
                 padding: EdgeInsets.zero,
                 alignment: Alignment.centerLeft,
               ),
-
               const SizedBox(height: 42),
-
-              // Logo disamakan dengan ukuran logo halaman Login.
               Center(
                 child: Image.asset(
                   'assets/img/logo1.png',
@@ -210,10 +201,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   fit: BoxFit.contain,
                 ),
               ),
-
               const SizedBox(height: 24),
-
-              // Judul halaman.
               const Text(
                 'Lupa Password?',
                 style: TextStyle(
@@ -222,9 +210,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
               const SizedBox(height: 12),
-
               const Text(
                 'Masukkan alamat email akun Admin atau Kasir. '
                 'Kami akan mengirimkan kode OTP untuk '
@@ -235,10 +221,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   height: 1.6,
                 ),
               ),
-
               const SizedBox(height: 34),
-
-              // Label email.
               const Text(
                 'Alamat Email',
                 style: TextStyle(
@@ -247,10 +230,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-
               const SizedBox(height: 10),
-
-              // Input email.
               TextField(
                 controller: emailController,
                 keyboardType: TextInputType.emailAddress,
@@ -269,13 +249,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 ),
                 decoration: inputDecoration(
                   hint: 'Masukkan email terdaftar',
-                  icon: Icons.email_outlined,
+                  icon: CupertinoIcons.mail,
                 ),
               ),
-
               const SizedBox(height: 26),
-
-              // Tombol kirim OTP.
               SizedBox(
                 width: double.infinity,
                 height: 54,
@@ -288,15 +265,15 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         AppColors.primary.withValues(alpha: 0.5),
                     elevation: 0,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(18),
                     ),
                   ),
                   child: isLoading
                       ? const SizedBox(
                           height: 22,
                           width: 22,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
+                          child: CircularProgressIndicator.adaptive(
+valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                             strokeWidth: 2,
                           ),
                         )
@@ -309,9 +286,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         ),
                 ),
               ),
-
               const SizedBox(height: 28),
-
               const Center(
                 child: Text(
                   'Kode verifikasi akan dikirim ke email akun Anda.',
@@ -320,37 +295,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     color: AppColors.muted,
                     fontSize: 11,
                     height: 1.5,
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 20),
-
-              // Tombol kembali ke Login yang dibuat lebih jelas.
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: OutlinedButton.icon(
-                  onPressed: isLoading ? null : () => Navigator.pop(context),
-                  icon: const Icon(
-                    Icons.arrow_back_rounded,
-                    size: 18,
-                  ),
-                  label: const Text(
-                    'Kembali ke Login',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.text,
-                    side: const BorderSide(
-                      color: AppColors.border,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
                   ),
                 ),
               ),

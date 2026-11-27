@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
+import '../../widgets/ios_widgets.dart';
 
 class PengaturanTarifScreen extends StatefulWidget {
   const PengaturanTarifScreen({super.key});
@@ -104,7 +106,7 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
-            return AlertDialog(
+            return IosAlertDialog(
               backgroundColor: AppColors.surface,
               title: Text(
                 sedangEdit ? 'Edit Tarif' : 'Tambah Tarif',
@@ -306,9 +308,9 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
                       ? const SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+                          child: CircularProgressIndicator.adaptive(
+strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                           ),
                         )
                       : Text(sedangEdit ? 'Simpan' : 'Tambah'),
@@ -340,7 +342,7 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
     final konfirmasi = await showDialog<bool>(
       context: context,
       builder: (context) {
-        return AlertDialog(
+        return IosAlertDialog(
           backgroundColor: AppColors.surface,
           title: Text(
             'Hapus Tarif?',
@@ -397,7 +399,7 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -419,7 +421,7 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
                 tooltip: 'Edit tarif',
                 onPressed: () => tampilkanFormTarif(tarif: tarif),
                 icon: Icon(
-                  Icons.edit_outlined,
+                  CupertinoIcons.pencil,
                   color: AppColors.primary,
                 ),
               ),
@@ -427,7 +429,7 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
                 tooltip: 'Hapus tarif',
                 onPressed: () => hapusTarif(tarif),
                 icon: const Icon(
-                  Icons.delete_outline,
+                  CupertinoIcons.trash,
                   color: Colors.redAccent,
                 ),
               ),
@@ -498,7 +500,7 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
             tooltip: 'Muat ulang',
             onPressed: ambilTarif,
             icon: Icon(
-              Icons.refresh,
+              CupertinoIcons.refresh,
               color: AppColors.text,
             ),
           ),
@@ -508,7 +510,8 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
         onRefresh: ambilTarif,
         child: isLoading
             ? const Center(
-                child: CircularProgressIndicator(),
+                child: CircularProgressIndicator.adaptive(
+),
               )
             : daftarTarif.isEmpty
                 ? ListView(
@@ -569,7 +572,7 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
         onPressed: isSaving ? null : () => tampilkanFormTarif(),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
+        icon: const Icon(CupertinoIcons.add),
         label: const Text('Tambah Tarif'),
       ),
     );

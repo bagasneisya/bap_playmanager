@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
+import '../../theme/page_style.dart';
+import '../../widgets/ios_widgets.dart';
+import '../../widgets/page_header.dart';
 
 // Formatter harga: 25000 menjadi 25.000.
 class ThousandsSeparatorInputFormatter extends TextInputFormatter {
@@ -210,13 +214,13 @@ class _DataPsScreenState extends State<DataPsScreen> {
         border: Border.all(
           color: AppColors.danger.withValues(alpha: 0.5),
         ),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(
-            Icons.error_outline_rounded,
+            CupertinoIcons.exclamationmark_circle,
             color: AppColors.danger,
             size: 19,
           ),
@@ -269,7 +273,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
               decoration: const BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(22),
+                  top: Radius.circular(18),
                 ),
                 border: Border(
                   top: BorderSide(color: AppColors.border),
@@ -294,7 +298,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                               ),
                             ),
                             _iconButton(
-                              Icons.close,
+                              CupertinoIcons.xmark,
                               () => Navigator.pop(sheetContext),
                             ),
                           ],
@@ -367,7 +371,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                         const SizedBox(height: 6),
 
                         const Text(
-                          'Tambahkan tarif untuk tipe ini. Semua unit dengan tipe yang sama akan memakai tarif yang sama.',
+                          'Pilih jam lalu isi harganya. Tidak harus semua jam diisi, paket yang belum diisi tidak akan ditampilkan ke kasir. Semua unit dengan tipe yang sama memakai tarif yang sama.',
                           style: TextStyle(
                             color: AppColors.muted,
                             fontSize: 10,
@@ -408,7 +412,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                       },
                                     ),
                             icon: const Icon(
-                              Icons.add,
+                              CupertinoIcons.add,
                               size: 18,
                             ),
                             label: const Text(
@@ -425,7 +429,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                 color: AppColors.border,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: BorderRadius.circular(18),
                               ),
                             ),
                           ),
@@ -449,7 +453,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                   : () async {
                                       final confirmed = await showDialog<bool>(
                                         context: sheetContext,
-                                        builder: (dialogContext) => AlertDialog(
+                                        builder: (dialogContext) => IosAlertDialog(
                                           backgroundColor: AppColors.surface,
                                           title: const Text(
                                             'Hapus Unit?',
@@ -532,7 +536,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                       }
                                     },
                               icon: const Icon(
-                                Icons.delete_outline,
+                                CupertinoIcons.trash,
                                 size: 15,
                               ),
                               label: const Text(
@@ -550,7 +554,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                 ),
                                 padding: EdgeInsets.zero,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(18),
                                 ),
                               ),
                             ),
@@ -604,47 +608,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                         return;
                                       }
 
-                                      final typeTariffs = tariffs
-                                          .where(
-                                            (t) => t['jenis_ps'] == type,
-                                          )
-                                          .toList();
-
-                                      final hasFirstHour = typeTariffs.any(
-                                        (t) =>
-                                            t['jenis_sewa'] == 'Di Tempat' &&
-                                            number(t['durasi_jam']) == 1,
-                                      );
-
-                                      final takeHomeDurations = typeTariffs
-                                          .where(
-                                            (t) =>
-                                                t['jenis_sewa'] ==
-                                                'Bawa Pulang',
-                                          )
-                                          .map(
-                                            (t) => number(t['durasi_jam']),
-                                          )
-                                          .toSet();
-
-                                      final hasAllTakeHome = [6, 12, 24]
-                                          .every(takeHomeDurations.contains);
-
-                                      final sameTypeAsBefore = editing &&
-                                          (unit['jenis'] ?? '')
-                                                  .toString()
-                                                  .toUpperCase() ==
-                                              type;
-
-                                      if (!sameTypeAsBefore &&
-                                          (!hasFirstHour || !hasAllTakeHome)) {
-                                        setSheetState(() {
-                                          sheetError =
-                                              'Lengkapi tarif tipe ini terlebih dahulu: Main di Tempat 1 jam dan Bawa Pulang 6, 12, serta 24 jam.';
-                                        });
-                                        return;
-                                      }
-
                                       setSheetState(() {
                                         saving = true;
                                         sheetError = null;
@@ -690,7 +653,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                       }
                                     },
                               icon: const Icon(
-                                Icons.check_rounded,
+                                CupertinoIcons.check_mark,
                                 size: 17,
                               ),
                               label: Text(
@@ -705,7 +668,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                 foregroundColor: Colors.white,
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(18),
                                 ),
                               ),
                             ),
@@ -755,10 +718,10 @@ class _DataPsScreenState extends State<DataPsScreen> {
         decoration: BoxDecoration(
           color: AppColors.background,
           border: Border.all(color: AppColors.border),
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(18),
         ),
         child: const Text(
-          'Belum ada tarif untuk tipe ini. Tambahkan paket 1 jam Main di Tempat terlebih dahulu.',
+          'Belum ada tarif untuk tipe ini. Tekan Tambah Jam untuk memilih jam dan mengisi harganya.',
           style: TextStyle(
             color: AppColors.muted,
             fontSize: 11,
@@ -785,7 +748,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                 child: _miniValue(rupiah(t['harga'])),
               ),
               _iconButton(
-                Icons.edit_outlined,
+                CupertinoIcons.pencil,
                 () => _openTariffEditor(
                   jenisPs: type,
                   tarif: t,
@@ -805,6 +768,10 @@ class _DataPsScreenState extends State<DataPsScreen> {
     );
   }
 
+  // Pilihan jam yang tersedia, tidak perlu diketik manual.
+  static const List<int> _hoursInPlace = [1, 2, 3, 4, 5];
+  static const List<int> _hoursTakeHome = [6, 12, 24];
+
   Future<void> _openTariffEditor({
     required String jenisPs,
     Map<String, dynamic>? tarif,
@@ -814,10 +781,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
     final editing = tarif != null;
 
     final typeController = TextEditingController(text: jenisPs);
-
-    final duration = TextEditingController(
-      text: editing ? '${tarif['durasi_jam']}' : '',
-    );
 
     final price = TextEditingController(
       text: editing ? _formatPriceText('${tarif['harga']}') : '',
@@ -831,168 +794,330 @@ class _DataPsScreenState extends State<DataPsScreen> {
         ? (tarif['jenis_sewa']?.toString() ?? 'Di Tempat')
         : initialJenisSewa;
 
+    int? selectedHour = editing ? number(tarif['durasi_jam']) : null;
+
     bool saving = false;
     String? dialogError;
+
+    // Mencari paket lain dengan tipe, jenis sewa, dan jam yang sama.
+    Map<String, dynamic>? existingFor(String type, int? hour) {
+      if (hour == null) return null;
+
+      for (final item in tariffs) {
+        if (item['jenis_ps'] == type &&
+            item['jenis_sewa'] == jenisSewa &&
+            number(item['durasi_jam']) == hour &&
+            (!editing || item['id'] != tarif['id'])) {
+          return item;
+        }
+      }
+
+      return null;
+    }
 
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: AppColors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          title: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  editing ? 'Edit Paket Tarif' : 'Tambah Paket Tarif',
+        builder: (context, setDialogState) {
+          final type = typeController.text.trim().toUpperCase();
+          final hours =
+              jenisSewa == 'Di Tempat' ? _hoursInPlace : _hoursTakeHome;
+          final existingSelected = existingFor(type, selectedHour);
+
+          Future<void> save() async {
+            final d = selectedHour;
+            final h = parsePrice(price.text);
+            final b = jenisSewa == 'Di Tempat'
+                ? (bonus.text.trim().isEmpty
+                    ? 0
+                    : int.tryParse(bonus.text.trim()))
+                : 0;
+
+            if (type.isEmpty) {
+              setDialogState(() {
+                dialogError = 'Tipe PlayStation tidak boleh kosong.';
+              });
+              return;
+            }
+
+            if (d == null) {
+              setDialogState(() {
+                dialogError = 'Pilih jam terlebih dahulu.';
+              });
+              return;
+            }
+
+            if (price.text.trim().isEmpty) {
+              setDialogState(() {
+                dialogError = 'Harga paket wajib diisi.';
+              });
+              return;
+            }
+
+            if (h <= 0) {
+              setDialogState(() {
+                dialogError = 'Harga paket harus lebih dari 0.';
+              });
+              return;
+            }
+
+            if (b == null || b < 0) {
+              setDialogState(() {
+                dialogError = 'Isi bonus menit dengan benar.';
+              });
+              return;
+            }
+
+            if (editing && existingSelected != null) {
+              setDialogState(() {
+                dialogError =
+                    'Paket $d jam sudah ada. Pilih jam lain atau edit paket yang sudah ada.';
+              });
+              return;
+            }
+
+            setDialogState(() {
+              saving = true;
+              dialogError = null;
+            });
+
+            try {
+              final data = <String, dynamic>{
+                'jenis_ps': type,
+                'jenis_sewa': jenisSewa,
+                'durasi_jam': d,
+                'harga': h,
+                'bonus_menit': b,
+                'updated_at': DateTime.now().toUtc().toIso8601String(),
+              };
+
+              if (editing) {
+                await supabase
+                    .from('tarif_sewa')
+                    .update(data)
+                    .eq('id', tarif['id']);
+              } else if (existingSelected != null) {
+                // Jam sudah ada: perbarui harganya, bukan membuat dobel.
+                await supabase
+                    .from('tarif_sewa')
+                    .update(data)
+                    .eq('id', existingSelected['id']);
+              } else {
+                await supabase.from('tarif_sewa').insert(data);
+              }
+
+              if (dialogContext.mounted) {
+                Navigator.pop(dialogContext, true);
+              }
+            } on PostgrestException catch (e) {
+              if (!dialogContext.mounted) return;
+
+              setDialogState(() {
+                saving = false;
+                dialogError = 'Gagal menyimpan paket: ${e.message}';
+              });
+            } catch (e) {
+              if (!dialogContext.mounted) return;
+
+              setDialogState(() {
+                saving = false;
+                dialogError = 'Terjadi kesalahan: $e';
+              });
+            }
+          }
+
+          Future<void> deletePackage() async {
+            setDialogState(() {
+              saving = true;
+              dialogError = null;
+            });
+
+            try {
+              await supabase
+                  .from('tarif_sewa')
+                  .delete()
+                  .eq('id', tarif!['id']);
+
+              if (dialogContext.mounted) {
+                Navigator.pop(dialogContext, true);
+              }
+            } on PostgrestException catch (e) {
+              if (!dialogContext.mounted) return;
+
+              setDialogState(() {
+                saving = false;
+                dialogError = 'Gagal menghapus paket: ${e.message}';
+              });
+            } catch (e) {
+              if (!dialogContext.mounted) return;
+
+              setDialogState(() {
+                saving = false;
+                dialogError = 'Gagal menghapus paket: $e';
+              });
+            }
+          }
+
+          return IosAlertDialog(
+            title: Text(editing ? 'Edit Paket Tarif' : 'Tambah Paket Tarif'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (dialogError != null) _errorBanner(dialogError!),
+                TextField(
+                  controller: typeController,
+                  readOnly: true,
                   style: const TextStyle(
                     color: AppColors.text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                  decoration: _decoration(
+                    label: 'Tipe PlayStation',
                   ),
                 ),
-              ),
-              IconButton(
-                onPressed:
-                    saving ? null : () => Navigator.pop(dialogContext, false),
-                icon: const Icon(
-                  Icons.close,
-                  color: AppColors.muted,
-                  size: 20,
+                const SizedBox(height: 14),
+                _label('Jenis sewa'),
+                const SizedBox(height: 7),
+                IosSegmented(
+                  options: const ['Di Tempat', 'Bawa Pulang'],
+                  value: jenisSewa,
+                  onChanged: (value) {
+                    if (saving || value == jenisSewa) return;
+
+                    setDialogState(() {
+                      jenisSewa = value;
+                      selectedHour = null;
+                      dialogError = null;
+                    });
+                  },
                 ),
-                visualDensity: VisualDensity.compact,
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: SizedBox(
-              width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (dialogError != null) _errorBanner(dialogError!),
+                const SizedBox(height: 14),
+                _label(
+                  jenisSewa == 'Di Tempat'
+                      ? 'Pilih jam (1 - 5 jam)'
+                      : 'Pilih jam (6, 12, atau 24 jam)',
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: hours.map((hour) {
+                    final isSelected = selectedHour == hour;
+                    final alreadySet = existingFor(type, hour) != null ||
+                        (editing &&
+                            jenisSewa == tarif['jenis_sewa'] &&
+                            number(tarif['durasi_jam']) == hour);
+
+                    return GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: saving
+                          ? null
+                          : () {
+                              final existing = existingFor(type, hour);
+
+                              setDialogState(() {
+                                selectedHour = hour;
+                                dialogError = null;
+
+                                // Jam yang sudah punya harga ditampilkan
+                                // agar bisa langsung diperbarui.
+                                if (existing != null && !editing) {
+                                  price.text = _formatPriceText(
+                                    '${existing['harga']}',
+                                  );
+                                  bonus.text = '${existing['bonus_menit'] ?? 0}';
+                                }
+                              });
+                            },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        width: 62,
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.background,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.border,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              '$hour jam',
+                              style: TextStyle(
+                                color:
+                                    isSelected ? Colors.white : AppColors.text,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              alreadySet ? 'Terisi' : 'Kosong',
+                              style: TextStyle(
+                                color: isSelected
+                                    ? Colors.white70
+                                    : alreadySet
+                                        ? AppColors.success
+                                        : AppColors.muted,
+                                fontSize: 9,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: price,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [
+                    ThousandsSeparatorInputFormatter(),
+                  ],
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  decoration: _decoration(
+                    label: 'Harga (Rupiah)',
+                    hint: 'Contoh: 25.000',
+                  ).copyWith(
+                    prefixText: 'Rp ',
+                    prefixStyle: const TextStyle(
+                      color: AppColors.text,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onChanged: (_) {
+                    setDialogState(() {
+                      dialogError = null;
+                    });
+                  },
+                ),
+                if (jenisSewa == 'Di Tempat') ...[
+                  const SizedBox(height: 12),
                   TextField(
-                    controller: typeController,
-                    readOnly: true,
+                    controller: bonus,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                    ],
                     style: const TextStyle(
                       color: AppColors.text,
                       fontSize: 12,
                     ),
                     decoration: _decoration(
-                      label: 'Tipe PlayStation',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: jenisSewa,
-                    dropdownColor: AppColors.surface,
-                    decoration: _decoration(label: 'Jenis sewa'),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'Di Tempat',
-                        child: Text('Di Tempat'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'Bawa Pulang',
-                        child: Text('Bawa Pulang'),
-                      ),
-                    ],
-                    onChanged: saving
-                        ? null
-                        : (value) {
-                            if (value == null) return;
-
-                            setDialogState(() {
-                              jenisSewa = value;
-                              dialogError = null;
-                            });
-                          },
-                  ),
-                  const SizedBox(height: 12),
-                  if (jenisSewa == 'Di Tempat') ...[
-                    TextField(
-                      controller: duration,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                      ],
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 12,
-                      ),
-                      decoration: _decoration(
-                        label: 'Durasi (jam)',
-                        hint: 'Contoh: 1, 2, 3, 5, 7',
-                      ),
-                      onChanged: (_) {
-                        setDialogState(() {
-                          dialogError = null;
-                        });
-                      },
-                    ),
-                  ] else ...[
-                    DropdownButtonFormField<int>(
-                      initialValue: [6, 12, 24].contains(
-                        int.tryParse(duration.text),
-                      )
-                          ? int.tryParse(duration.text)
-                          : null,
-                      dropdownColor: AppColors.surface,
-                      decoration: _decoration(
-                        label: 'Durasi Bawa Pulang',
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 6,
-                          child: Text('6 jam'),
-                        ),
-                        DropdownMenuItem(
-                          value: 12,
-                          child: Text('12 jam'),
-                        ),
-                        DropdownMenuItem(
-                          value: 24,
-                          child: Text('24 jam'),
-                        ),
-                      ],
-                      onChanged: saving
-                          ? null
-                          : (value) {
-                              if (value == null) return;
-
-                              duration.text = value.toString();
-
-                              setDialogState(() {
-                                dialogError = null;
-                              });
-                            },
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: price,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      ThousandsSeparatorInputFormatter(),
-                    ],
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    decoration: _decoration(
-                      label: 'Harga (Rupiah)',
-                      hint: 'Contoh: 25.000',
-                    ).copyWith(
-                      prefixText: 'Rp ',
-                      prefixStyle: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      label: 'Bonus menit (opsional)',
+                      hint: 'Contoh: 10',
                     ),
                     onChanged: (_) {
                       setDialogState(() {
@@ -1000,270 +1125,81 @@ class _DataPsScreenState extends State<DataPsScreen> {
                       });
                     },
                   ),
-                  if (jenisSewa == 'Di Tempat') ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: bonus,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                      ],
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 12,
-                      ),
-                      decoration: _decoration(
-                        label: 'Bonus menit',
-                        hint: 'Contoh: 10',
-                      ),
-                      onChanged: (_) {
-                        setDialogState(() {
-                          dialogError = null;
-                        });
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  Text(
-                    jenisSewa == 'Di Tempat'
-                        ? 'Tambahkan durasi mulai dari 1 jam. Tarif digunakan oleh semua unit dengan tipe yang sama.'
-                        : 'Durasi Bawa Pulang hanya menyediakan pilihan 6, 12, atau 24 jam. Bonus menit tidak digunakan.',
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 10,
-                      height: 1.5,
-                    ),
-                  ),
                 ],
-              ),
-            ),
-          ),
-          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          actions: [
-            Row(
-              children: [
-                if (editing) ...[
-                  SizedBox(
-                    height: 42,
-                    child: OutlinedButton(
-                      onPressed: saving
-                          ? null
-                          : () async {
-                              setDialogState(() {
-                                saving = true;
-                                dialogError = null;
-                              });
-
-                              try {
-                                await supabase
-                                    .from('tarif_sewa')
-                                    .delete()
-                                    .eq('id', tarif['id']);
-
-                                if (dialogContext.mounted) {
-                                  Navigator.pop(dialogContext, true);
-                                }
-                              } on PostgrestException catch (e) {
-                                if (!dialogContext.mounted) return;
-
-                                setDialogState(() {
-                                  saving = false;
-                                  dialogError =
-                                      'Gagal menghapus paket: ${e.message}';
-                                });
-                              } catch (e) {
-                                if (!dialogContext.mounted) return;
-
-                                setDialogState(() {
-                                  saving = false;
-                                  dialogError = 'Gagal menghapus paket: $e';
-                                });
-                              }
-                            },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.danger,
-                        side: BorderSide(
-                          color: AppColors.danger.withValues(alpha: .5),
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: const Text(
-                        'Hapus',
-                        style: TextStyle(fontSize: 11),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: SizedBox(
-                    height: 42,
-                    child: ElevatedButton(
-                      onPressed: saving
-                          ? null
-                          : () async {
-                              final type =
-                                  typeController.text.trim().toUpperCase();
-
-                              final d = int.tryParse(duration.text.trim());
-                              final h = parsePrice(price.text);
-                              final b = jenisSewa == 'Di Tempat'
-                                  ? int.tryParse(bonus.text.trim())
-                                  : 0;
-
-                              final validTakeHomeDuration =
-                                  [6, 12, 24].contains(d);
-
-                              if (type.isEmpty) {
-                                setDialogState(() {
-                                  dialogError =
-                                      'Tipe PlayStation tidak boleh kosong.';
-                                });
-                                return;
-                              }
-
-                              if (d == null || d <= 0) {
-                                setDialogState(() {
-                                  dialogError =
-                                      'Masukkan durasi sewa dengan benar.';
-                                });
-                                return;
-                              }
-
-                              if (price.text.trim().isEmpty) {
-                                setDialogState(() {
-                                  dialogError = 'Harga paket wajib diisi.';
-                                });
-                                return;
-                              }
-
-                              if (h < 0) {
-                                setDialogState(() {
-                                  dialogError = 'Harga paket tidak valid.';
-                                });
-                                return;
-                              }
-
-                              if (jenisSewa == 'Di Tempat' &&
-                                  (b == null || b < 0)) {
-                                setDialogState(() {
-                                  dialogError = 'Isi bonus menit dengan benar.';
-                                });
-                                return;
-                              }
-
-                              if (jenisSewa == 'Bawa Pulang' &&
-                                  !validTakeHomeDuration) {
-                                setDialogState(() {
-                                  dialogError =
-                                      'Bawa Pulang hanya menyediakan durasi 6, 12, atau 24 jam.';
-                                });
-                                return;
-                              }
-
-                              if (jenisSewa == 'Di Tempat') {
-                                final hasOtherOneHour = tariffs.any(
-                                  (item) =>
-                                      item['jenis_ps'] == type &&
-                                      item['jenis_sewa'] == 'Di Tempat' &&
-                                      number(item['durasi_jam']) == 1 &&
-                                      (!editing || item['id'] != tarif['id']),
-                                );
-
-                                if (d != 1 && !hasOtherOneHour) {
-                                  setDialogState(() {
-                                    dialogError =
-                                        'Paket Main di Tempat pertama wajib dimulai dari 1 jam.';
-                                  });
-                                  return;
-                                }
-                              }
-
-                              setDialogState(() {
-                                saving = true;
-                                dialogError = null;
-                              });
-
-                              try {
-                                final data = <String, dynamic>{
-                                  'jenis_ps': type,
-                                  'jenis_sewa': jenisSewa,
-                                  'durasi_jam': d,
-                                  'harga': h,
-                                  'bonus_menit': b ?? 0,
-                                  'updated_at':
-                                      DateTime.now().toUtc().toIso8601String(),
-                                };
-
-                                if (editing) {
-                                  await supabase
-                                      .from('tarif_sewa')
-                                      .update(data)
-                                      .eq('id', tarif['id']);
-                                } else {
-                                  await supabase
-                                      .from('tarif_sewa')
-                                      .insert(data);
-                                }
-
-                                if (dialogContext.mounted) {
-                                  Navigator.pop(dialogContext, true);
-                                }
-                              } on PostgrestException catch (e) {
-                                if (!dialogContext.mounted) return;
-
-                                setDialogState(() {
-                                  saving = false;
-                                  dialogError =
-                                      'Gagal menyimpan paket: ${e.message}';
-                                });
-                              } catch (e) {
-                                if (!dialogContext.mounted) return;
-
-                                setDialogState(() {
-                                  saving = false;
-                                  dialogError = 'Terjadi kesalahan: $e';
-                                });
-                              }
-                            },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      child: saving
-                          ? const SizedBox(
-                              width: 17,
-                              height: 17,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text(
-                              'Simpan Paket',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                    ),
+                const SizedBox(height: 12),
+                Text(
+                  !editing && existingSelected != null
+                      ? 'Paket ${selectedHour ?? ''} jam sudah ada '
+                          '(${rupiah(existingSelected['harga'])}). '
+                          'Menyimpan akan memperbarui harganya.'
+                      : jenisSewa == 'Di Tempat'
+                          ? 'Cukup isi jam yang dibutuhkan. Jam yang tidak diisi tidak akan muncul di kasir.'
+                          : 'Bawa Pulang hanya menyediakan 6, 12, atau 24 jam. Bonus menit tidak digunakan.',
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 10,
+                    height: 1.5,
                   ),
                 ),
               ],
             ),
-          ],
-        ),
+            actions: [
+              if (editing) ...[
+                TextButton(
+                  onPressed: saving ? null : save,
+                  child: saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator.adaptive(
+strokeWidth: 2),
+                        )
+                      : const Text(
+                          'Simpan Paket',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                ),
+                TextButton(
+                  onPressed: saving ? null : deletePackage,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                  ),
+                  child: const Text('Hapus Paket'),
+                ),
+                TextButton(
+                  onPressed: saving
+                      ? null
+                      : () => Navigator.pop(dialogContext, false),
+                  child: const Text('Batal'),
+                ),
+              ] else ...[
+                TextButton(
+                  onPressed: saving
+                      ? null
+                      : () => Navigator.pop(dialogContext, false),
+                  child: const Text('Batal'),
+                ),
+                TextButton(
+                  onPressed: saving ? null : save,
+                  child: saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+                        )
+                      : const Text(
+                          'Simpan',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
 
     typeController.dispose();
-    duration.dispose();
     price.dispose();
     bonus.dispose();
 
@@ -1302,7 +1238,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
   Future<void> deleteUnit(Map<String, dynamic> unit) async {
     final yes = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => IosAlertDialog(
         backgroundColor: AppColors.surface,
         title: const Text(
           'Hapus Unit?',
@@ -1386,13 +1322,13 @@ class _DataPsScreenState extends State<DataPsScreen> {
         vertical: 14,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(
           color: AppColors.border,
         ),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(
           color: AppColors.primary,
           width: 1.2,
@@ -1456,7 +1392,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
         ),
         decoration: BoxDecoration(
           color: AppColors.surface,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(color: AppColors.border),
         ),
         child: Column(
@@ -1486,6 +1422,60 @@ class _DataPsScreenState extends State<DataPsScreen> {
     );
   }
 
+  // Kartu sapaan admin, sama seperti kartu "Halo, Kasir!" di dashboard kasir.
+  Widget _greetingCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(19),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            AppColors.primary,
+            Color(0xFF0752B5),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Halo, Admin!',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  'Kelola unit PlayStation dan paket tarif '
+                  'rental dengan mudah dan cepat.',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: 11,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Icon(
+            CupertinoIcons.game_controller,
+            color: Colors.white,
+            size: 48,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _unitCard(Map<String, dynamic> unit) {
     final status = unit['status']?.toString() ?? 'Tersedia';
     final color = statusColor(status);
@@ -1496,7 +1486,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -1529,7 +1519,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                 ),
               ),
               _iconButton(
-                Icons.edit_outlined,
+                CupertinoIcons.pencil,
                 () => openUnitForm(unit: unit),
               ),
             ],
@@ -1539,12 +1529,12 @@ class _DataPsScreenState extends State<DataPsScreen> {
           Row(
             children: [
               const Icon(
-                Icons.sports_esports_outlined,
+                CupertinoIcons.game_controller,
                 color: AppColors.cyan,
                 size: 13,
               ),
               const SizedBox(width: 5),
-              Expanded(
+              Flexible(
                 child: Text(
                   '${unit['nomor']}',
                   maxLines: 1,
@@ -1555,7 +1545,8 @@ class _DataPsScreenState extends State<DataPsScreen> {
                   ),
                 ),
               ),
-              Flexible(
+              const SizedBox(width: 6),
+              Expanded(
                 child: Text(
                   type,
                   maxLines: 1,
@@ -1650,48 +1641,28 @@ class _DataPsScreenState extends State<DataPsScreen> {
         children: [
           Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      Text(
-                        'Data PlayStation',
-                        style: TextStyle(
-                          color: AppColors.text,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      SizedBox(height: 3),
-                      Text(
-                        'Kelola unit dan paket rental Anda.',
-                        style: TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              const PageHeader(
+                title: 'Data PlayStation',
+                subtitle: 'Kelola unit dan paket rental Anda.',
               ),
               Expanded(
                 child: isLoading
                     ? const Center(
-                        child: CircularProgressIndicator(),
+                        child: CircularProgressIndicator.adaptive(
+),
                       )
                     : RefreshIndicator(
                         onRefresh: loadData,
                         child: ListView(
                           padding: const EdgeInsets.fromLTRB(
-                            16,
+                            PageStyle.horizontalPadding,
                             0,
-                            16,
+                            PageStyle.horizontalPadding,
                             80,
                           ),
                           children: [
+                            _greetingCard(),
+                            const SizedBox(height: 14),
                             Row(
                               children: [
                                 _summaryCard(
@@ -1733,7 +1704,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                 hint: 'Cari nama atau tipe PS',
                               ).copyWith(
                                 prefixIcon: const Icon(
-                                  Icons.search,
+                                  CupertinoIcons.search,
                                   color: AppColors.muted,
                                   size: 16,
                                 ),
@@ -1749,7 +1720,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                           });
                                         },
                                         icon: const Icon(
-                                          Icons.close,
+                                          CupertinoIcons.xmark,
                                           color: AppColors.muted,
                                           size: 15,
                                         ),
@@ -1762,7 +1733,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                 padding: const EdgeInsets.all(20),
                                 decoration: BoxDecoration(
                                   color: AppColors.surface,
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(18),
                                   border: Border.all(
                                     color: AppColors.border,
                                   ),
@@ -1812,7 +1783,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
               child: ElevatedButton.icon(
                 onPressed: () => openUnitForm(),
                 icon: const Icon(
-                  Icons.add,
+                  CupertinoIcons.add,
                   size: 17,
                 ),
                 label: const Text(
@@ -1830,7 +1801,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                     horizontal: 15,
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                 ),
               ),
