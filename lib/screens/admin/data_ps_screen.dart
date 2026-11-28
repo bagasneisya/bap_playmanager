@@ -5,8 +5,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
 import '../../theme/page_style.dart';
+import '../../widgets/animated_gamepad.dart';
 import '../../widgets/ios_widgets.dart';
 import '../../widgets/page_header.dart';
+import '../../widgets/top_alert.dart';
 
 // Formatter harga: 25000 menjadi 25.000.
 class ThousandsSeparatorInputFormatter extends TextInputFormatter {
@@ -135,12 +137,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
   void message(String text) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(text),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    TopAlert.auto(context, text);
   }
 
   int number(dynamic value) {
@@ -203,44 +200,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
       });
   }
 
-  // Banner merah untuk menampilkan pesan error.
-  static Widget _errorBanner(String text) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.danger.withValues(alpha: 0.12),
-        border: Border.all(
-          color: AppColors.danger.withValues(alpha: 0.5),
-        ),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            CupertinoIcons.exclamationmark_circle,
-            color: AppColors.danger,
-            size: 19,
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(
-                color: AppColors.danger,
-                fontSize: 11,
-                height: 1.45,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> openUnitForm({Map<String, dynamic>? unit}) async {
     final editing = unit != null;
 
@@ -253,7 +212,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
     );
 
     bool saving = false;
-    String? sheetError;
 
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -316,7 +274,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
                         const SizedBox(height: 16),
 
-                        if (sheetError != null) _errorBanner(sheetError!),
 
                         _label('Nama unit'),
 
@@ -352,7 +309,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
                           ),
                           onChanged: (_) {
                             setSheetState(() {
-                              sheetError = null;
                             });
                           },
                         ),
@@ -406,7 +362,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
                                         if (sheetContext.mounted) {
                                           setSheetState(() {
-                                            sheetError = null;
                                           });
                                         }
                                       },
@@ -500,7 +455,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
                                       setSheetState(() {
                                         saving = true;
-                                        sheetError = null;
                                       });
 
                                       try {
@@ -522,16 +476,14 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
                                         setSheetState(() {
                                           saving = false;
-                                          sheetError =
-                                              'Unit tidak dapat dihapus: ${e.message}';
+                                          TopAlert.error(this.context, 'Unit tidak dapat dihapus: ${e.message}');
                                         });
                                       } catch (e) {
                                         if (!sheetContext.mounted) return;
 
                                         setSheetState(() {
                                           saving = false;
-                                          sheetError =
-                                              'Gagal menghapus unit: $e';
+                                          TopAlert.error(this.context, 'Gagal menghapus unit: $e');
                                         });
                                       }
                                     },
@@ -578,15 +530,14 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
                                       if (name.isEmpty) {
                                         setSheetState(() {
-                                          sheetError = 'Nama unit wajib diisi.';
+                                          TopAlert.error(this.context, 'Nama unit wajib diisi.');
                                         });
                                         return;
                                       }
 
                                       if (type.isEmpty) {
                                         setSheetState(() {
-                                          sheetError =
-                                              'Tipe PlayStation wajib diisi.';
+                                          TopAlert.error(this.context, 'Tipe PlayStation wajib diisi.');
                                         });
                                         return;
                                       }
@@ -602,15 +553,13 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
                                       if (duplicate) {
                                         setSheetState(() {
-                                          sheetError =
-                                              'Nama unit sudah digunakan.';
+                                          TopAlert.error(this.context, 'Nama unit sudah digunakan.');
                                         });
                                         return;
                                       }
 
                                       setSheetState(() {
                                         saving = true;
-                                        sheetError = null;
                                       });
 
                                       try {
@@ -640,15 +589,14 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
                                         setSheetState(() {
                                           saving = false;
-                                          sheetError =
-                                              'Gagal menyimpan unit: ${e.message}';
+                                          TopAlert.error(this.context, 'Gagal menyimpan unit: ${e.message}');
                                         });
                                       } catch (e) {
                                         if (!sheetContext.mounted) return;
 
                                         setSheetState(() {
                                           saving = false;
-                                          sheetError = 'Terjadi kesalahan: $e';
+                                          TopAlert.error(this.context, 'Terjadi kesalahan: $e');
                                         });
                                       }
                                     },
@@ -787,7 +735,10 @@ class _DataPsScreenState extends State<DataPsScreen> {
     );
 
     final bonus = TextEditingController(
-      text: editing ? '${tarif['bonus_menit'] ?? 0}' : '0',
+      // Dikosongkan saat 0 agar langsung mengetik jumlah menit.
+      text: editing && (tarif['bonus_menit'] ?? 0) != 0
+          ? '${tarif['bonus_menit']}'
+          : '',
     );
 
     String jenisSewa = editing
@@ -797,7 +748,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
     int? selectedHour = editing ? number(tarif['durasi_jam']) : null;
 
     bool saving = false;
-    String? dialogError;
 
     // Mencari paket lain dengan tipe, jenis sewa, dan jam yang sama.
     Map<String, dynamic>? existingFor(String type, int? hour) {
@@ -835,50 +785,48 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
             if (type.isEmpty) {
               setDialogState(() {
-                dialogError = 'Tipe PlayStation tidak boleh kosong.';
+                TopAlert.error(this.context, 'Tipe PlayStation tidak boleh kosong.');
               });
               return;
             }
 
             if (d == null) {
               setDialogState(() {
-                dialogError = 'Pilih jam terlebih dahulu.';
+                TopAlert.error(this.context, 'Pilih jam terlebih dahulu.');
               });
               return;
             }
 
             if (price.text.trim().isEmpty) {
               setDialogState(() {
-                dialogError = 'Harga paket wajib diisi.';
+                TopAlert.error(this.context, 'Harga paket wajib diisi.');
               });
               return;
             }
 
             if (h <= 0) {
               setDialogState(() {
-                dialogError = 'Harga paket harus lebih dari 0.';
+                TopAlert.error(this.context, 'Harga paket harus lebih dari 0.');
               });
               return;
             }
 
             if (b == null || b < 0) {
               setDialogState(() {
-                dialogError = 'Isi bonus menit dengan benar.';
+                TopAlert.error(this.context, 'Isi bonus menit dengan benar.');
               });
               return;
             }
 
             if (editing && existingSelected != null) {
               setDialogState(() {
-                dialogError =
-                    'Paket $d jam sudah ada. Pilih jam lain atau edit paket yang sudah ada.';
+                TopAlert.error(this.context, 'Paket $d jam sudah ada. Pilih jam lain atau edit paket yang sudah ada.');
               });
               return;
             }
 
             setDialogState(() {
               saving = true;
-              dialogError = null;
             });
 
             try {
@@ -914,14 +862,14 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
               setDialogState(() {
                 saving = false;
-                dialogError = 'Gagal menyimpan paket: ${e.message}';
+                TopAlert.error(this.context, 'Gagal menyimpan paket: ${e.message}');
               });
             } catch (e) {
               if (!dialogContext.mounted) return;
 
               setDialogState(() {
                 saving = false;
-                dialogError = 'Terjadi kesalahan: $e';
+                TopAlert.error(this.context, 'Terjadi kesalahan: $e');
               });
             }
           }
@@ -929,7 +877,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
           Future<void> deletePackage() async {
             setDialogState(() {
               saving = true;
-              dialogError = null;
             });
 
             try {
@@ -946,14 +893,14 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
               setDialogState(() {
                 saving = false;
-                dialogError = 'Gagal menghapus paket: ${e.message}';
+                TopAlert.error(this.context, 'Gagal menghapus paket: ${e.message}');
               });
             } catch (e) {
               if (!dialogContext.mounted) return;
 
               setDialogState(() {
                 saving = false;
-                dialogError = 'Gagal menghapus paket: $e';
+                TopAlert.error(this.context, 'Gagal menghapus paket: $e');
               });
             }
           }
@@ -964,7 +911,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (dialogError != null) _errorBanner(dialogError!),
                 TextField(
                   controller: typeController,
                   readOnly: true,
@@ -988,7 +934,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
                     setDialogState(() {
                       jenisSewa = value;
                       selectedHour = null;
-                      dialogError = null;
                     });
                   },
                 ),
@@ -1018,7 +963,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
                               setDialogState(() {
                                 selectedHour = hour;
-                                dialogError = null;
 
                                 // Jam yang sudah punya harga ditampilkan
                                 // agar bisa langsung diperbarui.
@@ -1026,7 +970,9 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                   price.text = _formatPriceText(
                                     '${existing['harga']}',
                                   );
-                                  bonus.text = '${existing['bonus_menit'] ?? 0}';
+                                  bonus.text = (existing['bonus_menit'] ?? 0) == 0
+                                      ? ''
+                                      : '${existing['bonus_menit']}';
                                 }
                               });
                             },
@@ -1099,7 +1045,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
                   ),
                   onChanged: (_) {
                     setDialogState(() {
-                      dialogError = null;
                     });
                   },
                 ),
@@ -1121,7 +1066,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
                     ),
                     onChanged: (_) {
                       setDialogState(() {
-                        dialogError = null;
                       });
                     },
                   ),
@@ -1466,11 +1410,7 @@ strokeWidth: 2),
             ),
           ),
           const SizedBox(width: 10),
-          const Icon(
-            CupertinoIcons.game_controller,
-            color: Colors.white,
-            size: 48,
-          ),
+          const AnimatedGamepad(size: 48),
         ],
       ),
     );
@@ -1483,7 +1423,7 @@ strokeWidth: 2),
     final packages = tariffsFor(type);
 
     return Container(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
@@ -1495,45 +1435,44 @@ strokeWidth: 2),
           // Status dan tombol edit.
           Row(
             children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: .13),
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                    child: Text(
-                      status,
-                      style: TextStyle(
-                        color: color,
-                        fontSize: 8,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .13),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Text(
+                  status,
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              _iconButton(
-                CupertinoIcons.pencil,
-                () => openUnitForm(unit: unit),
+              const Spacer(),
+              Transform.translate(
+                offset: const Offset(6, 0),
+                child: _iconButton(
+                  CupertinoIcons.pencil,
+                  () => openUnitForm(unit: unit),
+                ),
               ),
             ],
           ),
 
-          // Nama dan tipe PlayStation.
+          // Nomor unit di kiri, tipe PlayStation mepet ke kanan.
           Row(
             children: [
               const Icon(
                 CupertinoIcons.game_controller,
                 color: AppColors.cyan,
-                size: 13,
+                size: 17,
               ),
-              const SizedBox(width: 5),
+              const SizedBox(width: 6),
               Flexible(
                 child: Text(
                   '${unit['nomor']}',
@@ -1541,7 +1480,8 @@ strokeWidth: 2),
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.text,
-                    fontSize: 10,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
@@ -1553,8 +1493,9 @@ strokeWidth: 2),
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
                   style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 8,
+                    color: AppColors.cyan,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -1562,11 +1503,11 @@ strokeWidth: 2),
           ),
 
           const Divider(
-            height: 8,
+            height: 14,
             color: AppColors.border,
           ),
 
-          // Paket jam dan harga bisa di-scroll di dalam kartu.
+          // Paket jam dan harga memenuhi kartu (bisa di-scroll).
           Expanded(
             child: packages.isEmpty
                 ? const Center(
@@ -1575,58 +1516,58 @@ strokeWidth: 2),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AppColors.muted,
-                        fontSize: 8,
+                        fontSize: 11,
                       ),
                     ),
                   )
-                : Scrollbar(
-                    child: ListView.builder(
-                      padding: EdgeInsets.zero,
-                      physics: const ClampingScrollPhysics(),
-                      itemCount: packages.length,
-                      itemBuilder: (context, index) {
-                        final p = packages[index];
+                : ListView.builder(
+                    padding: EdgeInsets.zero,
+                    physics: const ClampingScrollPhysics(),
+                    itemCount: packages.length,
+                    itemBuilder: (context, index) {
+                      final p = packages[index];
 
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 4),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 5,
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.background,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: AppColors.border.withValues(alpha: .7),
                           ),
-                          decoration: BoxDecoration(
-                            color: AppColors.background,
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(
-                              color: AppColors.border.withValues(alpha: .7),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${p['durasi_jam']} jam',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.muted,
-                                    fontSize: 8,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                rupiah(p['harga']),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${p['durasi_jam']} jam',
                                 maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: AppColors.muted,
-                                  fontSize: 8,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              rupiah(p['harga']),
+                              maxLines: 1,
+                              style: const TextStyle(
+                                color: AppColors.text,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
           ),
         ],
@@ -1658,7 +1599,7 @@ strokeWidth: 2),
                             PageStyle.horizontalPadding,
                             0,
                             PageStyle.horizontalPadding,
-                            80,
+                            110,
                           ),
                           children: [
                             _greetingCard(),
@@ -1759,7 +1700,7 @@ strokeWidth: 2),
                                   crossAxisCount: 2,
                                   crossAxisSpacing: 8,
                                   mainAxisSpacing: 8,
-                                  mainAxisExtent: 132,
+                                  mainAxisExtent: 172,
                                 ),
                                 itemBuilder: (context, index) {
                                   return _unitCard(
@@ -1777,7 +1718,7 @@ strokeWidth: 2),
           // Tombol tambah unit tetap di kanan bawah.
           Positioned(
             right: 16,
-            bottom: 16,
+            bottom: 96,
             child: SizedBox(
               height: 42,
               child: ElevatedButton.icon(

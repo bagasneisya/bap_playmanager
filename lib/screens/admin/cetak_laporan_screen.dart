@@ -11,6 +11,7 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../theme/app_colors.dart';
+import '../../widgets/top_alert.dart';
 
 class LaporanData {
   final String periode;
@@ -213,7 +214,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
     finally { if (mounted) setState(() => isWorking = false); }
   }
 
-  void _message(String text) { if (!mounted) return; ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text))); }
+  void _message(String text) { if (!mounted) return; TopAlert.auto(context, text); }
 
   @override
   Widget build(BuildContext context) {

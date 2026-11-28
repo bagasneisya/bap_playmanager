@@ -8,6 +8,7 @@ import '../../theme/page_style.dart';
 import '../../widgets/ios_widgets.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/period_filter.dart';
+import '../../widgets/top_alert.dart';
 
 class KeuanganScreen extends StatefulWidget {
   final ValueChanged<String>? onOpenHistory;
@@ -326,6 +327,8 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
         isLoading = false;
         errorMessage = error.toString();
       });
+
+      if (mounted) TopAlert.error(context, 'Gagal memuat data keuangan.');
     }
   }
 
@@ -389,9 +392,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
   void _showMessage(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    TopAlert.auto(context, message);
   }
 
   Future<void> showExpenseForm() async {
@@ -1213,7 +1214,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
         PageStyle.horizontalPadding,
         0,
         PageStyle.horizontalPadding,
-        24,
+        110,
       ),
       children: [
         // FILTER PERIODE (SEMUA / HARI / MINGGU / BULAN / TAHUN)

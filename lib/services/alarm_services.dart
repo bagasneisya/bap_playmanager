@@ -7,6 +7,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+// Dipanggil saat tombol aksi notifikasi ditekan ketika aplikasi ditutup.
+// Tombol "Matikan Alarm" sudah membatalkan notifikasi (cancelNotification),
+// jadi tidak ada proses tambahan yang diperlukan di sini.
+@pragma('vm:entry-point')
+void bapNotificationBackgroundHandler(NotificationResponse response) {}
+
 class AlarmService {
   AlarmService._();
 
@@ -17,7 +23,10 @@ class AlarmService {
 
   SupabaseClient get _supabase => Supabase.instance.client;
 
-  static const String _channelId = 'bap_alarm_channel';
+  // Channel notifikasi lama tidak bisa diubah setelah dibuat, sehingga
+  // dipakai id baru agar suara alarm.mp3 dan pengaturan terbaru berlaku.
+  static const String _legacyChannelId = 'bap_alarm_channel';
+  static const String _channelId = 'bap_alarm_channel_v2';
   static const String _channelName = 'Alarm Penyewaan BAP';
   static const String _channelDescription =
       'Pengingat waktu selesai penyewaan PlayStation.';
@@ -55,7 +64,12 @@ class AlarmService {
       android: androidSettings,
     );
 
-    await _notifications.initialize(initializationSettings);
+    await _notifications.initialize(
+      initializationSettings,
+      onDidReceiveNotificationResponse: (_) {},
+      onDidReceiveBackgroundNotificationResponse:
+          bapNotificationBackgroundHandler,
+    );
 
     const AndroidNotificationChannel channel = AndroidNotificationChannel(
       _channelId,
@@ -71,6 +85,7 @@ class AlarmService {
     final androidPlugin = _notifications.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
 
+    await androidPlugin?.deleteNotificationChannel(_legacyChannelId);
     await androidPlugin?.createNotificationChannel(channel);
 
     _initialized = true;
@@ -479,7 +494,7 @@ class AlarmService {
       tz.local,
     );
 
-    const androidDetails = AndroidNotificationDetails(
+    final androidDetails = AndroidNotificationDetails(
       _channelId,
       _channelName,
       channelDescription: _channelDescription,
@@ -487,14 +502,29 @@ class AlarmService {
       priority: Priority.max,
       category: AndroidNotificationCategory.alarm,
       playSound: true,
-      sound: RawResourceAndroidNotificationSound('alarm'),
+      sound: const RawResourceAndroidNotificationSound('alarm'),
       enableVibration: true,
       audioAttributesUsage: AudioAttributesUsage.alarm,
       visibility: NotificationVisibility.public,
       autoCancel: false,
+
+      // Layar menyala dan notifikasi tampil penuh saat HP terkunci/tidur.
+      fullScreenIntent: true,
+
+      // FLAG_INSISTENT (4): suara alarm berulang sampai notifikasi
+      // dimatikan lewat tombol atau popup "Matikan Alarm".
+      additionalFlags: Int32List.fromList(<int>[4]),
+
+      actions: const <AndroidNotificationAction>[
+        AndroidNotificationAction(
+          'stop_alarm',
+          'Matikan Alarm',
+          cancelNotification: true,
+        ),
+      ],
     );
 
-    const notificationDetails = NotificationDetails(
+    final notificationDetails = NotificationDetails(
       android: androidDetails,
     );
 
@@ -509,6 +539,16 @@ class AlarmService {
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       payload: '$_alarmPayloadPrefix$transaksiId',
     );
+  }
+
+  // =========================================================
+  // 8B. MEMATIKAN ALARM YANG SEDANG BERBUNYI
+  // =========================================================
+
+  /// Menghentikan suara alarm (notifikasi) transaksi ini.
+  Future<void> stopAlarm(int transaksiId) async {
+    await initialize();
+    await _notifications.cancel(_notificationId(transaksiId));
   }
 
   // =========================================================

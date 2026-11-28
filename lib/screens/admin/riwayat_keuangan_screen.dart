@@ -6,6 +6,7 @@ import '../../theme/app_colors.dart';
 import 'detail_transaksi_screen.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/period_filter.dart';
+import '../../widgets/top_alert.dart';
 
 class RiwayatKeuanganScreen extends StatefulWidget {
   final String initialTab;
@@ -333,6 +334,8 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
         isLoading = false;
         errorMessage = error.toString();
       });
+
+      if (mounted) TopAlert.error(context, 'Gagal memuat riwayat keuangan.');
     }
   }
 
@@ -872,13 +875,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                   amount <= 0) {
                                 if (!sheetContext.mounted) return;
 
-                                ScaffoldMessenger.of(sheetContext).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Isi keterangan dan nominal dengan benar.',
-                                    ),
-                                  ),
-                                );
+                                TopAlert.auto(sheetContext, 'Isi keterangan dan nominal dengan benar.');
                                 return;
                               }
 
@@ -887,13 +884,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                               if (userId == null) {
                                 if (!sheetContext.mounted) return;
 
-                                ScaffoldMessenger.of(sheetContext).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Sesi admin tidak ditemukan.',
-                                    ),
-                                  ),
-                                );
+                                TopAlert.auto(sheetContext, 'Sesi admin tidak ditemukan.');
                                 return;
                               }
 
@@ -927,13 +918,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
                                 if (!mounted) return;
 
-                                ScaffoldMessenger.of(this.context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Pengeluaran berhasil disimpan.',
-                                    ),
-                                  ),
-                                );
+                                TopAlert.auto(this.context, 'Pengeluaran berhasil disimpan.');
                               } catch (error) {
                                 if (!sheetContext.mounted) return;
 
@@ -941,13 +926,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                   isSaving = false;
                                 });
 
-                                ScaffoldMessenger.of(sheetContext).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      'Gagal menyimpan pengeluaran: $error',
-                                    ),
-                                  ),
-                                );
+                                TopAlert.auto(sheetContext, 'Gagal menyimpan pengeluaran: $error');
                               }
                             },
                     ),
@@ -1599,38 +1578,17 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                 );
 
                                 if (amount == null || amount <= 0) {
-                                  ScaffoldMessenger.of(sheetContext)
-                                      .showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Masukkan nominal transfer yang valid.',
-                                      ),
-                                    ),
-                                  );
+                                  TopAlert.auto(sheetContext, 'Masukkan nominal transfer yang valid.');
                                   return;
                                 }
 
                                 if (amount > fromBalance) {
-                                  ScaffoldMessenger.of(sheetContext)
-                                      .showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Saldo sumber tidak mencukupi.',
-                                      ),
-                                    ),
-                                  );
+                                  TopAlert.auto(sheetContext, 'Saldo sumber tidak mencukupi.');
                                   return;
                                 }
 
                                 if (supabase.auth.currentUser == null) {
-                                  ScaffoldMessenger.of(sheetContext)
-                                      .showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Sesi Admin tidak ditemukan.',
-                                      ),
-                                    ),
-                                  );
+                                  TopAlert.auto(sheetContext, 'Sesi Admin tidak ditemukan.');
                                   return;
                                 }
 
@@ -1665,29 +1623,15 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                   await loadHistory();
 
                                   if (!mounted) return;
-                                  ScaffoldMessenger.of(this.context)
-                                      .showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        dateSaved
+                                  TopAlert.auto(this.context, dateSaved
                                             ? '${rupiah(amount)} berhasil dipindahkan dari '
                                                 '$fromSource ke $toSource.'
                                             : 'Transfer tersimpan, tetapi '
-                                                'tanggalnya belum dapat diubah.',
-                                      ),
-                                    ),
-                                  );
+                                                'tanggalnya belum dapat diubah.');
                                 } catch (error) {
                                   if (!sheetContext.mounted) return;
                                   setSheetState(() => isSaving = false);
-                                  ScaffoldMessenger.of(sheetContext)
-                                      .showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        'Gagal menyimpan transfer: $error',
-                                      ),
-                                    ),
-                                  );
+                                  TopAlert.auto(sheetContext, 'Gagal menyimpan transfer: $error');
                                 }
                               },
                       ),
@@ -2577,7 +2521,7 @@ valueColor: AlwaysStoppedAnimation<Color>(AppColors.cyan),
                                 20,
                                 0,
                                 20,
-                                92,
+                                110,
                               ),
                               children: [
                                 if (selectedTab == 'Pelanggan')
@@ -2595,7 +2539,7 @@ valueColor: AlwaysStoppedAnimation<Color>(AppColors.cyan),
           if (selectedTab == 'Pengeluaran')
             Positioned(
               right: 16,
-              bottom: 16,
+              bottom: 96,
               child: SizedBox(
                 height: 42,
                 child: ElevatedButton.icon(
@@ -2623,7 +2567,7 @@ valueColor: AlwaysStoppedAnimation<Color>(AppColors.cyan),
           if (selectedTab == 'Transfer')
             Positioned(
               right: 16,
-              bottom: 16,
+              bottom: 96,
               child: SizedBox(
                 height: 42,
                 child: ElevatedButton.icon(

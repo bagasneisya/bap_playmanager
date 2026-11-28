@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../services/bukti_foto_picker.dart';
+import './top_alert.dart';
 
 class BuktiFotoWidget extends StatefulWidget {
   final String judul;
   final File? foto;
   final ValueChanged<File?> onFotoChanged;
   final bool hanyaLihat;
+  final bool tampilkanJudul;
 
   const BuktiFotoWidget({
     super.key,
@@ -17,6 +19,7 @@ class BuktiFotoWidget extends StatefulWidget {
     required this.foto,
     required this.onFotoChanged,
     this.hanyaLihat = false,
+    this.tampilkanJudul = true,
   });
 
   @override
@@ -98,11 +101,7 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
     } catch (error) {
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal memilih foto: $error'),
-        ),
-      );
+      TopAlert.auto(context, 'Gagal memilih foto: $error');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -117,14 +116,16 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          widget.judul,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
+        if (widget.tampilkanJudul) ...[
+          Text(
+            widget.judul,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
+          const SizedBox(height: 10),
+        ],
         Container(
           width: double.infinity,
           height: 190,

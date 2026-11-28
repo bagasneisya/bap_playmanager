@@ -9,6 +9,11 @@ import '../../widgets/ios_widgets.dart';
 import '../../widgets/bukti_foto_widget.dart';
 import '../../services/bukti_penyewaan_service.dart';
 import '../../services/alarm_services.dart';
+import '../../services/rental_alarm_controller.dart';
+import '../../services/time_format.dart';
+import '../../theme/page_style.dart';
+import '../../widgets/page_header.dart';
+import '../../widgets/top_alert.dart';
 
 class TransaksiKasirScreen extends StatefulWidget {
   const TransaksiKasirScreen({super.key});
@@ -47,14 +52,31 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   bool buktiPembayaranTerunggah = false;
   bool ktpWajibUntukTransaksi = false;
 
-  bool get requiresKtp =>
-      selectedRental == 'Bawa Pulang' && (selectedDuration ?? 0) > 6;
+  // Bawa Pulang: foto KTP wajib (berapa pun durasinya).
+  bool get requiresKtp => selectedRental == 'Bawa Pulang';
 
-  List<Map<String, dynamic>> get unitTersedia {
-    return daftarUnit.where((unit) {
-      return unit['jenis'] == selectedPs;
-    }).toList();
+  // QRIS: bukti transaksi wajib diunggah.
+  bool get requiresPaymentProof => selectedPayment == 'QRIS';
+
+  // Semua unit yang tersedia (jenis PS mengikuti unit yang dipilih).
+  List<Map<String, dynamic>> get unitTersedia => daftarUnit;
+
+  // Hal yang belum dilengkapi sebelum transaksi boleh dikonfirmasi.
+  List<String> get missingItems {
+    final missing = <String>[];
+
+    if (namaController.text.trim().isEmpty) missing.add('nama pelanggan');
+    if (selectedUnit == null) missing.add('unit PS');
+    if (selectedTariff == null) missing.add('paket durasi');
+    if (requiresPaymentProof && fotoBuktiPembayaran == null) {
+      missing.add('bukti transaksi QRIS');
+    }
+    if (requiresKtp && fotoKtp == null) missing.add('foto KTP');
+
+    return missing;
   }
+
+  bool get canSubmit => missingItems.isEmpty;
 
   List<Map<String, dynamic>> get tarifSesuaiPilihan {
     final hasil = daftarTarif.where((tarif) {
@@ -190,20 +212,26 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   }
 
   void _syncSelectedUnit() {
-    final tersedia = unitTersedia;
-
-    if (tersedia.isEmpty) {
+    if (daftarUnit.isEmpty) {
       selectedUnitId = null;
       return;
     }
 
-    final masihTersedia = tersedia.any(
+    final masihTersedia = daftarUnit.any(
       (unit) => (unit['id'] as num).toInt() == selectedUnitId,
     );
 
     if (!masihTersedia) {
-      selectedUnitId = (tersedia.first['id'] as num).toInt();
+      selectedUnitId = (daftarUnit.first['id'] as num).toInt();
     }
+
+    // Jenis PS mengikuti unit yang dipilih agar tarif yang tampil sesuai.
+    selectedPs = daftarUnit
+            .firstWhere(
+              (unit) => (unit['id'] as num).toInt() == selectedUnitId,
+            )['jenis']
+            ?.toString() ??
+        '';
   }
 
   void _syncSelectedDuration() {
@@ -227,13 +255,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   void _showMessage(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.surfaceLight,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    TopAlert.auto(context, message);
   }
 
   String formatRupiah(int angka) {
@@ -287,76 +309,6 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     );
   }
 
-  Widget _fieldLabel(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
-      child: Text(
-        title,
-        style: const TextStyle(
-          color: AppColors.muted,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-
-  Widget _selectCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required bool selected,
-    required VoidCallback onTap,
-  }) {
-    return Expanded(
-      child: InkWell(
-        onTap: transaksiTersimpanId != null || isSaving ? null : onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            color: selected
-                ? AppColors.primary.withValues(alpha: 0.12)
-                : AppColors.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: selected ? AppColors.primary : AppColors.border,
-              width: selected ? 1.3 : 1,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                icon,
-                color: selected ? AppColors.primary : AppColors.muted,
-                size: 22,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 10,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _summaryRow(String title, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -365,10 +317,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 12,
-            ),
+            style: const TextStyle(color: AppColors.muted, fontSize: 12),
           ),
           const SizedBox(width: 12),
           Flexible(
@@ -387,136 +336,336 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     );
   }
 
-  Widget _buildUnitDropdown() {
-    final units = unitTersedia;
+  bool get _locked => transaksiTersimpanId != null || isSaving;
 
-    if (units.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: const Text(
-          'Tidak ada unit PS yang tersedia untuk jenis ini.',
-          style: TextStyle(
-            color: AppColors.warning,
-            fontSize: 12,
+  Widget _titleWithTrailing(String title, String? trailing) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 11),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                color: AppColors.text,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
-        ),
-      );
-    }
-
-    return IosPickerField<int>(
-      hint: 'Pilih unit PlayStation',
-      title: 'Pilih unit PlayStation',
-      value: selectedUnitId,
-      options: units.map((unit) {
-        final id = (unit['id'] as num).toInt();
-
-        return MapEntry<int, String>(
-          id,
-          '${unit['nomor']} - ${unit['jenis']}',
-        );
-      }).toList(),
-      onChanged: transaksiTersimpanId != null || isSaving
-          ? null
-          : (value) {
-              setState(() {
-                selectedUnitId = value;
-              });
-            },
+          if (trailing != null)
+            Text(
+              trailing,
+              style: const TextStyle(
+                color: AppColors.cyan,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _buildDurationOptions() {
-    final options = durationOptions;
-
-    if (options.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: const Text(
-          'Tarif untuk pilihan PS dan jenis sewa ini belum diatur Admin.',
-          style: TextStyle(
-            color: AppColors.warning,
-            fontSize: 12,
-            height: 1.5,
-          ),
-        ),
-      );
-    }
-
-    return Wrap(
-      spacing: 9,
-      runSpacing: 9,
-      children: options.map((duration) {
-        final selected = selectedDuration == duration;
-
-        return ChoiceChip(
-          label: Text('$duration Jam'),
-          selected: selected,
-          onSelected: transaksiTersimpanId != null || isSaving
-              ? null
-              : (value) {
-                  if (!value) return;
-
-                  setState(() {
-                    selectedDuration = duration;
-
-                    if (!requiresKtp) {
-                      fotoKtp = null;
-                    }
-                  });
-                },
-          selectedColor: AppColors.primary,
-          backgroundColor: AppColors.surface,
-          side: BorderSide(
-            color: selected ? AppColors.primary : AppColors.border,
-          ),
-          labelStyle: TextStyle(
-            color: selected ? Colors.white : AppColors.text,
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-          ),
-          showCheckmark: false,
-          pressElevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildPriceInformation() {
-    if (selectedTariff == null) {
-      return const SizedBox.shrink();
-    }
-
+  Widget _banner({
+    required Color color,
+    required IconData icon,
+    required String text,
+  }) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(13),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.08),
+        color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.25),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 19),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: AppColors.text,
+                fontSize: 11,
+                height: 1.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Kartu unit PS (pilih salah satu).
+  Widget _unitTile(Map<String, dynamic> unit) {
+    final id = (unit['id'] as num).toInt();
+    final selected = selectedUnitId == id;
+
+    return GestureDetector(
+      onTap: _locked
+          ? null
+          : () {
+              setState(() {
+                selectedUnitId = id;
+                selectedPs = unit['jenis']?.toString() ?? '';
+                _syncSelectedDuration();
+              });
+            },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppColors.primary.withValues(alpha: 0.14)
+              : AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  CupertinoIcons.game_controller,
+                  color: selected ? AppColors.primary : AppColors.muted,
+                  size: 20,
+                ),
+                const Spacer(),
+                Icon(
+                  selected
+                      ? CupertinoIcons.checkmark_circle_fill
+                      : CupertinoIcons.circle,
+                  color: selected ? AppColors.primary : AppColors.muted,
+                  size: 19,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${unit['nomor']}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppColors.text,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            Text(
+              '${unit['jenis']}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.muted, fontSize: 11),
+            ),
+            const Spacer(),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                color: AppColors.success.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Text(
+                'Tersedia',
+                style: TextStyle(
+                  color: AppColors.success,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _unitGrid() {
+    final units = unitTersedia;
+
+    if (units.isEmpty) {
+      return _banner(
+        color: AppColors.warning,
+        icon: CupertinoIcons.exclamationmark_triangle,
+        text: 'Tidak ada unit PS yang tersedia saat ini.',
+      );
+    }
+
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: units.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        mainAxisExtent: 112,
+      ),
+      itemBuilder: (context, index) => _unitTile(units[index]),
+    );
+  }
+
+  // Paket durasi (grid 3 kolom).
+  Widget _durationGrid() {
+    final options = tarifSesuaiPilihan;
+
+    if (options.isEmpty) {
+      return _banner(
+        color: AppColors.warning,
+        icon: CupertinoIcons.exclamationmark_triangle,
+        text: 'Tarif untuk pilihan PS dan jenis sewa ini belum diatur Admin.',
+      );
+    }
+
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: options.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        mainAxisExtent: 78,
+      ),
+      itemBuilder: (context, index) {
+        final tarif = options[index];
+        final hours = (tarif['durasi_jam'] as num).toInt();
+        final price = (tarif['harga'] as num?)?.toInt() ?? 0;
+        final bonus = (tarif['bonus_menit'] as num?)?.toInt() ?? 0;
+        final selected = selectedDuration == hours;
+
+        return GestureDetector(
+          onTap:
+              _locked ? null : () => setState(() => selectedDuration = hours),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? AppColors.primary : AppColors.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: selected ? AppColors.primary : AppColors.border,
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '$hours jam',
+                  style: TextStyle(
+                    color: selected ? Colors.white : AppColors.text,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  Fmt.rupiah(price),
+                  style: TextStyle(
+                    color: selected
+                        ? Colors.white.withValues(alpha: 0.9)
+                        : AppColors.muted,
+                    fontSize: 11,
+                  ),
+                ),
+                if (bonus > 0)
+                  Text(
+                    '+$bonus mnt',
+                    style: TextStyle(
+                      color: selected ? Colors.white : AppColors.success,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // Kartu unggah dokumen wajib (KTP / bukti QRIS).
+  Widget _uploadCard({
+    required String title,
+    required IconData icon,
+    required File? foto,
+    required bool uploaded,
+    required String hint,
+    required ValueChanged<File?> onChanged,
+  }) {
+    final done = foto != null || uploaded;
+    final color = done ? AppColors.success : AppColors.warning;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: 0.6)),
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _summaryRow('Harga dari Admin', formatRupiah(selectedPrice)),
-          _summaryRow('Bonus waktu', '$selectedBonus menit'),
-          const Divider(color: AppColors.border, height: 18),
-          _summaryRow('Total pembayaran', formatRupiah(selectedPrice)),
+          Row(
+            children: [
+              Icon(icon, color: AppColors.cyan, size: 19),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Text(
+                  done ? 'Lengkap' : 'Wajib',
+                  style: TextStyle(
+                    color: color,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          IgnorePointer(
+            ignoring: _locked,
+            child: BuktiFotoWidget(
+              judul: title,
+              tampilkanJudul: false,
+              foto: foto,
+              onFotoChanged: onChanged,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            uploaded ? 'Berhasil diunggah.' : hint,
+            style: TextStyle(
+              color: uploaded ? AppColors.success : AppColors.muted,
+              fontSize: 10,
+              height: 1.5,
+            ),
+          ),
         ],
       ),
     );
@@ -539,10 +688,13 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       return false;
     }
 
+    if (requiresPaymentProof && fotoBuktiPembayaran == null) {
+      _showMessage('Bukti transaksi QRIS wajib diunggah.');
+      return false;
+    }
+
     if (requiresKtp && fotoKtp == null) {
-      _showMessage(
-        'Foto KTP wajib dipilih untuk sewa dibawa pulang lebih dari 6 jam.',
-      );
+      _showMessage('Foto KTP wajib diunggah untuk sewa dibawa pulang.');
       return false;
     }
 
@@ -713,6 +865,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       });
 
       _showMessage('Transaksi $kode berhasil disimpan.');
+      RentalAlarmController.instance.reload();
 
       _resetFormAfterSuccess();
       await loadFormData();
@@ -755,8 +908,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
 
   Widget _buildLoadingState() {
     return const Center(
-      child: CircularProgressIndicator.adaptive(
-),
+      child: CircularProgressIndicator.adaptive(),
     );
   }
 
@@ -811,443 +963,308 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       return SafeArea(child: _buildErrorState());
     }
 
-    final transaksiSudahTersimpan = transaksiTersimpanId != null;
+    final saved = transaksiTersimpanId != null;
+    final missing = missingItems;
+    final now = DateTime.now();
+
+    final endTime = selectedDuration == null
+        ? null
+        : now.add(Duration(hours: selectedDuration!, minutes: selectedBonus));
 
     return SafeArea(
-      child: RefreshIndicator(
-        onRefresh: transaksiSudahTersimpan ? () async {} : loadFormData,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 22, 20, 30),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Transaksi Baru',
-                style: TextStyle(
-                  color: AppColors.text,
-                  fontSize: 23,
-                  fontWeight: FontWeight.w700,
+      bottom: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const PageHeader(
+            title: 'Transaksi Baru',
+            subtitle: 'Lengkapi dokumen wajib sebelum konfirmasi.',
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: saved ? () async {} : loadFormData,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  PageStyle.horizontalPadding,
+                  0,
+                  PageStyle.horizontalPadding,
+                  110,
                 ),
-              ),
-              const SizedBox(height: 5),
-              const Text(
-                'Masukkan informasi penyewaan pelanggan.',
-                style: TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 12,
-                ),
-              ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (saved) ...[
+                      _banner(
+                        color: AppColors.warning,
+                        icon: CupertinoIcons.exclamationmark_triangle,
+                        text: 'Transaksi ${kodeTransaksiTersimpan ?? ''} '
+                            'sudah tersimpan. Jangan membuat transaksi baru. '
+                            'Selesaikan upload bukti dengan tombol di bawah.',
+                      ),
+                      const SizedBox(height: 18),
+                    ],
 
-              if (transaksiSudahTersimpan) ...[
-                const SizedBox(height: 18),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(13),
-                  decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.4),
+                    // NAMA PELANGGAN
+                    _sectionTitle('Nama pelanggan'),
+                    TextField(
+                      controller: namaController,
+                      enabled: !_locked,
+                      textCapitalization: TextCapitalization.words,
+                      onChanged: (_) => setState(() {}),
+                      style: const TextStyle(
+                        color: AppColors.text,
+                        fontSize: 13,
+                      ),
+                      decoration: _inputDecoration(
+                        'Masukkan nama pelanggan',
+                      ).copyWith(
+                        suffixIcon: const Icon(
+                          CupertinoIcons.person,
+                          color: AppColors.muted,
+                          size: 19,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Text(
-                    'Transaksi ${kodeTransaksiTersimpan ?? ''} sudah tersimpan. '
-                    'Jangan membuat transaksi baru. Selesaikan upload bukti '
-                    'menggunakan tombol di bawah.',
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontSize: 11,
-                      height: 1.5,
+                    const SizedBox(height: 22),
+
+                    // PILIH UNIT
+                    _titleWithTrailing(
+                      'Pilih unit tersedia',
+                      '${unitTersedia.length} unit',
                     ),
-                  ),
-                ),
-              ],
+                    _unitGrid(),
+                    const SizedBox(height: 22),
 
-              const SizedBox(height: 25),
+                    // JENIS PENYEWAAN
+                    _sectionTitle('Jenis penyewaan'),
+                    IosSegmented(
+                      options: const ['Di Tempat', 'Bawa Pulang'],
+                      value: selectedRental,
+                      height: 42,
+                      fontSize: 12,
+                      onChanged: (value) {
+                        if (_locked) return;
 
-              // INFORMASI PELANGGAN
-              _sectionTitle('Informasi Pelanggan'),
-              _fieldLabel('Nama Pelanggan'),
+                        setState(() {
+                          selectedRental = value;
+                          if (!requiresKtp) fotoKtp = null;
+                          _syncSelectedDuration();
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 22),
 
-              TextField(
-                controller: namaController,
-                enabled: !transaksiSudahTersimpan && !isSaving,
-                textCapitalization: TextCapitalization.words,
-                onChanged: (_) => setState(() {}),
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontSize: 13,
-                ),
-                decoration: _inputDecoration(
-                  'Masukkan nama pelanggan',
-                ),
-              ),
+                    // PAKET DURASI
+                    _sectionTitle('Paket durasi'),
+                    _durationGrid(),
+                    const SizedBox(height: 22),
 
-              const SizedBox(height: 25),
+                    // METODE PEMBAYARAN
+                    _sectionTitle('Metode pembayaran'),
+                    IosSegmented(
+                      options: const ['Tunai', 'QRIS'],
+                      value: selectedPayment,
+                      height: 42,
+                      fontSize: 12,
+                      onChanged: (value) {
+                        if (_locked) return;
 
-              // JENIS PLAYSTATION
-              _sectionTitle('Pilih Jenis PlayStation'),
+                        setState(() {
+                          selectedPayment = value;
+                          if (!requiresPaymentProof) {
+                            fotoBuktiPembayaran = null;
+                          }
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 14),
 
-              if (availablePsTypes.isEmpty)
-                const Text(
-                  'Belum ada tipe PS yang tersedia. Tambahkan unit melalui menu Admin.',
-                  style: TextStyle(color: AppColors.warning, fontSize: 11),
-                )
-              else
-                SizedBox(
-                  height: 100,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: availablePsTypes.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
-                    itemBuilder: (context, index) {
-                      final type = availablePsTypes[index];
-                      final selected = selectedPs == type;
-                      return InkWell(
-                        onTap: transaksiTersimpanId != null || isSaving
-                            ? null
-                            : () {
-                                setState(() {
-                                  selectedPs = type;
-                                  _syncSelectedUnit();
-                                  _syncSelectedDuration();
-                                });
-                              },
+                    _banner(
+                      color: AppColors.cyan,
+                      icon: CupertinoIcons.info_circle,
+                      text: 'Sewa Bawa Pulang wajib melampirkan foto KTP. '
+                          'Pembayaran QRIS wajib melampirkan bukti transaksi.',
+                    ),
+
+                    if (requiresPaymentProof) ...[
+                      const SizedBox(height: 14),
+                      _uploadCard(
+                        title: 'Unggah bukti transaksi QRIS',
+                        icon: CupertinoIcons.doc_text_viewfinder,
+                        foto: fotoBuktiPembayaran,
+                        uploaded: buktiPembayaranTerunggah,
+                        hint: 'Foto atau tangkapan layar bukti pembayaran '
+                            'QRIS. Wajib sebelum konfirmasi.',
+                        onChanged: (foto) {
+                          setState(() => fotoBuktiPembayaran = foto);
+                        },
+                      ),
+                    ],
+
+                    if (requiresKtp) ...[
+                      const SizedBox(height: 14),
+                      _uploadCard(
+                        title: 'Unggah foto KTP',
+                        icon: CupertinoIcons.person_crop_rectangle,
+                        foto: fotoKtp,
+                        uploaded: ktpTerunggah,
+                        hint: 'Foto KTP pelanggan sebagai jaminan sewa '
+                            'dibawa pulang. Wajib sebelum konfirmasi.',
+                        onChanged: (foto) {
+                          setState(() => fotoKtp = foto);
+                        },
+                      ),
+                    ],
+
+                    const SizedBox(height: 22),
+
+                    // RINGKASAN
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
                         borderRadius: BorderRadius.circular(18),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          width: 150,
-                          padding: const EdgeInsets.all(13),
-                          decoration: BoxDecoration(
-                            color: selected
-                                ? AppColors.primary.withValues(alpha: 0.12)
-                                : AppColors.surface,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: selected ? AppColors.primary : AppColors.border,
-                              width: selected ? 1.3 : 1,
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
                             children: [
-                              Icon(
-                                CupertinoIcons.game_controller,
-                                color: selected ? AppColors.primary : AppColors.muted,
-                                size: 22,
+                              Expanded(
+                                child: Text(
+                                  Fmt.dayDate(now),
+                                  style: const TextStyle(
+                                    color: AppColors.muted,
+                                    fontSize: 11,
+                                  ),
+                                ),
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                type,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.text,
-                                  fontSize: 12,
+                              const Text(
+                                'Transaksi baru',
+                                style: TextStyle(
+                                  color: AppColors.cyan,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              const SizedBox(height: 3),
+                            ],
+                          ),
+                          const Divider(color: AppColors.border, height: 20),
+                          _summaryRow(
+                            'Pelanggan',
+                            namaController.text.trim().isEmpty
+                                ? '-'
+                                : namaController.text.trim(),
+                          ),
+                          _summaryRow(
+                            'Unit PS',
+                            selectedUnit == null
+                                ? '-'
+                                : '${selectedUnit!['nomor']} · '
+                                    '${selectedUnit!['jenis']}',
+                          ),
+                          _summaryRow('Penyewaan', selectedRental),
+                          _summaryRow(
+                            'Durasi',
+                            selectedDuration == null
+                                ? '-'
+                                : '$selectedDuration jam'
+                                    '${selectedBonus > 0 ? ' + $selectedBonus mnt' : ''}',
+                          ),
+                          _summaryRow(
+                            'Mulai / estimasi selesai',
+                            endTime == null
+                                ? '-'
+                                : '${Fmt.clockWib(now)} / '
+                                    '${Fmt.clockWib(endTime)}',
+                          ),
+                          _summaryRow('Pembayaran', selectedPayment),
+                          const Divider(color: AppColors.border, height: 20),
+                          Row(
+                            children: [
                               Text(
-                                '${daftarUnit.where((unit) => unit['jenis'] == type).length} unit tersedia',
-                                style: const TextStyle(color: AppColors.muted, fontSize: 10),
+                                'Total bayar · $selectedPayment',
+                                style: const TextStyle(
+                                  color: AppColors.muted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                selectedTariff == null
+                                    ? '-'
+                                    : Fmt.rupiah(selectedPrice),
+                                style: const TextStyle(
+                                  color: AppColors.cyan,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ],
                           ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-
-              const SizedBox(height: 17),
-
-              _fieldLabel('Unit PlayStation'),
-              _buildUnitDropdown(),
-
-              const SizedBox(height: 25),
-
-              // JENIS PENYEWAAN
-              _sectionTitle('Jenis Penyewaan'),
-
-              Row(
-                children: [
-                  _selectCard(
-                    title: 'Di Tempat',
-                    subtitle: 'Bermain di lokasi rental',
-                    icon: Icons.storefront_outlined,
-                    selected: selectedRental == 'Di Tempat',
-                    onTap: () {
-                      setState(() {
-                        selectedRental = 'Di Tempat';
-                        fotoKtp = null;
-                        _syncSelectedDuration();
-                      });
-                    },
-                  ),
-                  const SizedBox(width: 12),
-                  _selectCard(
-                    title: 'Bawa Pulang',
-                    subtitle: 'Disewa untuk dibawa pulang',
-                    icon: CupertinoIcons.house,
-                    selected: selectedRental == 'Bawa Pulang',
-                    onTap: () {
-                      setState(() {
-                        selectedRental = 'Bawa Pulang';
-                        fotoKtp = null;
-                        _syncSelectedDuration();
-                      });
-                    },
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 25),
-
-              // DURASI
-              _sectionTitle('Durasi Penyewaan'),
-              _buildDurationOptions(),
-
-              const SizedBox(height: 15),
-
-              _buildPriceInformation(),
-
-              // FOTO KTP
-              if (requiresKtp) ...[
-                const SizedBox(height: 18),
-                Container(
-                  padding: const EdgeInsets.all(13),
-                  decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.45),
-                    ),
-                  ),
-                  child: const Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        CupertinoIcons.person_crop_rectangle,
-                        color: AppColors.warning,
-                        size: 21,
+                        ],
                       ),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Penyewaan dibawa pulang lebih dari 6 jam '
-                          'memerlukan foto KTP pelanggan sebagai data jaminan.',
-                          style: TextStyle(
-                            color: AppColors.text,
-                            fontSize: 11,
-                            height: 1.5,
+                    ),
+
+                    if (!saved && missing.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      _banner(
+                        color: AppColors.warning,
+                        icon: CupertinoIcons.exclamationmark_triangle,
+                        text: 'Konfirmasi belum tersedia. Lengkapi: '
+                            '${missing.join(', ')}.',
+                      ),
+                    ],
+
+                    const SizedBox(height: 14),
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton.icon(
+                        onPressed: isSaving || (!saved && !canSubmit)
+                            ? null
+                            : _submitTransaction,
+                        icon: isSaving
+                            ? const IosSpinner(color: Colors.white, size: 18)
+                            : Icon(
+                                saved
+                                    ? CupertinoIcons.cloud_upload
+                                    : canSubmit
+                                        ? CupertinoIcons.checkmark_circle
+                                        : CupertinoIcons.lock,
+                                size: 19,
+                              ),
+                        label: Text(
+                          isSaving
+                              ? 'Memproses...'
+                              : saved
+                                  ? 'Coba Upload Bukti Lagi'
+                                  : 'Konfirmasi transaksi',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 15),
-                IgnorePointer(
-                  ignoring: transaksiSudahTersimpan || isSaving,
-                  child: BuktiFotoWidget(
-                    judul: 'Foto KTP Pelanggan',
-                    foto: fotoKtp,
-                    onFotoChanged: (foto) {
-                      setState(() => fotoKtp = foto);
-                    },
-                  ),
-                ),
-                if (ktpTerunggah)
-                  const Text(
-                    'Foto KTP berhasil diunggah.',
-                    style: TextStyle(
-                      color: AppColors.success,
-                      fontSize: 11,
                     ),
-                  ),
-              ],
 
-              const SizedBox(height: 25),
+                    const SizedBox(height: 12),
 
-              // METODE PEMBAYARAN
-              _sectionTitle('Metode Pembayaran'),
-
-              Row(
-                children: [
-                  _selectCard(
-                    title: 'Tunai',
-                    subtitle: 'Pembayaran cash',
-                    icon: CupertinoIcons.money_dollar_circle,
-                    selected: selectedPayment == 'Tunai',
-                    onTap: () {
-                      setState(() => selectedPayment = 'Tunai');
-                    },
-                  ),
-                  const SizedBox(width: 12),
-                  _selectCard(
-                    title: 'QRIS',
-                    subtitle: 'Pembayaran digital',
-                    icon: CupertinoIcons.creditcard,
-                    selected: selectedPayment == 'QRIS',
-                    onTap: () {
-                      setState(() => selectedPayment = 'QRIS');
-                    },
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 20),
-
-              _sectionTitle('Bukti Pembayaran'),
-
-              IgnorePointer(
-                ignoring: transaksiSudahTersimpan || isSaving,
-                child: BuktiFotoWidget(
-                  judul: 'Foto Bukti Pembayaran',
-                  foto: fotoBuktiPembayaran,
-                  onFotoChanged: (foto) {
-                    setState(() => fotoBuktiPembayaran = foto);
-                  },
-                ),
-              ),
-
-              if (buktiPembayaranTerunggah)
-                const Padding(
-                  padding: EdgeInsets.only(top: 7),
-                  child: Text(
-                    'Bukti pembayaran berhasil diunggah.',
-                    style: TextStyle(
-                      color: AppColors.success,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-
-              const SizedBox(height: 25),
-
-              // RINGKASAN
-              _sectionTitle('Ringkasan Penyewaan'),
-
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Column(
-                  children: [
-                    _summaryRow(
-                      'Pelanggan',
-                      namaController.text.trim().isEmpty
-                          ? '-'
-                          : namaController.text.trim(),
-                    ),
-                    _summaryRow('Jenis PS', selectedPs),
-                    _summaryRow(
-                      'Unit PS',
-                      selectedUnit?['nomor']?.toString() ?? '-',
-                    ),
-                    _summaryRow('Penyewaan', selectedRental),
-                    _summaryRow(
-                      'Durasi',
-                      selectedDuration == null ? '-' : '$selectedDuration Jam',
-                    ),
-                    _summaryRow('Pembayaran', selectedPayment),
-                    _summaryRow(
-                      'Bonus',
-                      selectedTariff == null ? '-' : '$selectedBonus menit',
-                    ),
-                    _summaryRow(
-                      'Foto KTP',
-                      ktpTerunggah
-                          ? 'Sudah diunggah'
-                          : requiresKtp
-                              ? (fotoKtp == null
-                                  ? 'Belum dipilih'
-                                  : 'Sudah dipilih')
-                              : 'Tidak diperlukan',
-                    ),
-                    _summaryRow(
-                      'Bukti Pembayaran',
-                      buktiPembayaranTerunggah
-                          ? 'Sudah diunggah'
-                          : fotoBuktiPembayaran == null
-                              ? 'Belum dipilih'
-                              : 'Sudah dipilih',
-                    ),
-                    const Divider(
-                      color: AppColors.border,
-                      height: 22,
-                    ),
-                    _summaryRow(
-                      'Total Pembayaran',
-                      selectedTariff == null
-                          ? 'Tarif belum tersedia'
-                          : formatRupiah(selectedPrice),
+                    _banner(
+                      color: AppColors.cyan,
+                      icon: CupertinoIcons.info_circle,
+                      text: 'Pastikan pembayaran diterima. Sesi dan alarm '
+                          'dimulai setelah transaksi dikonfirmasi.',
                     ),
                   ],
                 ),
               ),
-
-              const SizedBox(height: 22),
-
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton.icon(
-                  onPressed: isSaving ? null : _submitTransaction,
-                  icon: isSaving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator.adaptive(
-strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        )
-                      : Icon(
-                          transaksiSudahTersimpan
-                              ? CupertinoIcons.cloud_upload
-                              : Icons.save_outlined,
-                          size: 19,
-                        ),
-                  label: Text(
-                    isSaving
-                        ? 'Memproses...'
-                        : transaksiSudahTersimpan
-                            ? 'Coba Upload Bukti Lagi'
-                            : 'Simpan Transaksi',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              Text(
-                transaksiSudahTersimpan
-                    ? 'Transaksi sudah tersimpan. Tombol di atas hanya '
-                        'melanjutkan upload bukti yang belum berhasil.'
-                    : 'Harga dan bonus akan divalidasi kembali oleh '
-                        'Supabase ketika transaksi disimpan.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 10,
-                  height: 1.5,
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

@@ -20,7 +20,6 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  String selectedRole = 'Admin';
 
   bool isPasswordVisible = false;
   bool isLoading = false;
@@ -104,43 +103,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     return 'Gagal membaca profil: ${error.message}';
-  }
-
-  // =========================================================
-  // PILIH ROLE
-  // =========================================================
-
-  Widget _roleButton(String role) {
-    final bool selected = selectedRole == role;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: isLoading
-            ? null
-            : () {
-                setState(() {
-                  selectedRole = role;
-                });
-              },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Text(
-            role,
-            style: TextStyle(
-              color: selected ? Colors.white : AppColors.muted,
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-            ),
-          ),
-        ),
-      ),
-    );
   }
 
   // =========================================================
@@ -287,10 +249,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final String databaseRole =
           (profile['role'] ?? '').toString().trim().toLowerCase();
 
-      final String requestedRole = selectedRole.trim().toLowerCase();
-
       debugPrint('Role database: $databaseRole');
-      debugPrint('Role dipilih: $requestedRole');
 
       // -----------------------------------------------------
       // 5. VALIDASI ROLE
@@ -311,26 +270,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
       // -----------------------------------------------------
-      // 6. COCOKKAN ROLE
-      // -----------------------------------------------------
-
-      if (databaseRole != requestedRole) {
-        await _clearSession();
-        authSucceeded = false;
-
-        if (!mounted) return;
-
-        _showError(
-          'Akun ini terdaftar sebagai '
-          '${databaseRole.toUpperCase()}. '
-          'Silakan pilih role yang benar.',
-        );
-
-        return;
-      }
-
-      // -----------------------------------------------------
-      // 7. NAVIGASI
+      // 6. NAVIGASI BERDASARKAN ROLE AKUN
       // -----------------------------------------------------
 
       if (!mounted) return;
@@ -505,28 +445,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
                             const SizedBox(height: 29),
 
-                            // ROLE
-                            _label('Masuk sebagai'),
-
-                            const SizedBox(height: 10),
-
-                            Container(
-                              height: 40,
-                              padding: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceLight,
-                                borderRadius: BorderRadius.circular(18),
-                              ),
-                              child: Row(
-                                children: [
-                                  _roleButton('Admin'),
-                                  _roleButton('Kasir'),
-                                ],
-                              ),
-                            ),
-
-                            const SizedBox(height: 19),
-
                             // EMAIL
                             _label('Email'),
 
@@ -638,8 +556,7 @@ strokeWidth: 2,
                                         ),
                                       )
                                     : Text(
-                                        'Login sebagai '
-                                        '${selectedRole.toLowerCase()}',
+                                        'Login',
                                         style: const TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w700,

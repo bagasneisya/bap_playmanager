@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../theme/app_colors.dart';
-import '../../theme/page_style.dart';
 import '../../widgets/ios_widgets.dart';
+import '../../widgets/role_header.dart';
 import 'data_ps_screen.dart';
 import 'akun_admin_screen.dart';
 import 'cetak_laporan_screen.dart';
@@ -69,60 +69,25 @@ class _AdminNavigationState extends State<AdminNavigation> {
     'Akun',
   ];
 
-  Widget _buildAdminHeader() {
-    // Logo berbentuk persegi dengan sedikit ruang kosong di tepi kirinya.
-    // Margin kiri dibuat lebih kecil dari padding halaman (20) agar bagian
-    // logo yang terlihat sejajar lurus dengan tulisan judul halaman.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        PageStyle.horizontalPadding - 4,
-        4,
-        PageStyle.horizontalPadding,
-        2,
-      ),
-      child: Row(
-        children: [
-          Image.asset(
-            'assets/img/logo1.png',
-            width: 48,
-            height: 48,
-            fit: BoxFit.contain,
-          ),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceLight,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Text(
-              'ADMIN',
-              style: TextStyle(
-                color: AppColors.cyan,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.7,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
+      // Konten memanjang sampai di belakang tab bar yang melayang.
+      extendBody: true,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            _buildAdminHeader(),
+            const RoleHeader(roleLabel: 'Admin'),
             Expanded(
-              child: IndexedStack(
-                index: selectedIndex,
-                children: pages,
+              child: MediaQuery.removePadding(
+                context: context,
+                removeBottom: true,
+                child: IndexedStack(
+                  index: selectedIndex,
+                  children: pages,
+                ),
               ),
             ),
           ],

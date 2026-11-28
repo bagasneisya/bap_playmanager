@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
 import '../../widgets/ios_widgets.dart';
+import '../../widgets/top_alert.dart';
 
 class PengaturanTarifScreen extends StatefulWidget {
   const PengaturanTarifScreen({super.key});
@@ -56,12 +57,7 @@ class _PengaturanTarifScreenState extends State<PengaturanTarifScreen> {
 
   // Menampilkan pesan di bagian bawah layar.
   void tampilkanPesan(String pesan) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(pesan),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    TopAlert.auto(context, pesan);
 
   }
 

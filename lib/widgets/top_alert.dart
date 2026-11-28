@@ -46,6 +46,51 @@ class TopAlert {
   }
 
   // =========================================================
+  // NOTIFIKASI OTOMATIS (BIRU = BERHASIL, MERAH = GAGAL/PERINGATAN)
+  // =========================================================
+
+  static void auto(
+    BuildContext context,
+    String message,
+  ) {
+    final text = message.toLowerCase();
+
+    const successWords = [
+      'berhasil',
+      'tersimpan',
+      'diperbarui',
+      'dihapus',
+      'dijadwalkan',
+      'dijeda',
+      'dilanjutkan',
+      'dikirim',
+    ];
+
+    const failWords = [
+      'gagal',
+      'tidak',
+      'belum',
+      'wajib',
+      'salah',
+      'harus',
+      'pilih ',
+      'isi ',
+      'masukkan',
+      'error',
+      'kesalahan',
+    ];
+
+    final isSuccess = successWords.any(text.contains) &&
+        !failWords.any(text.contains);
+
+    if (isSuccess) {
+      success(context, message);
+    } else {
+      error(context, message);
+    }
+  }
+
+  // =========================================================
   // NOTIFIKASI UMUM
   // =========================================================
 

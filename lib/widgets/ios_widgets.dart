@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -619,22 +621,32 @@ class IosTabBar extends StatelessWidget {
       minimum: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-        child: Container(
+        // Kapsul melayang: abu gelap semi-transparan + blur ringan,
+        // sehingga konten halaman terlihat samar di belakangnya.
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(_height / 2),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.40),
+                blurRadius: 22,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_height / 2),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              child: Container(
           height: _height,
           padding: const EdgeInsets.all(_inset),
           decoration: BoxDecoration(
-            color: const Color(0xFF111F33),
+            color: const Color(0xFF2B2D33).withValues(alpha: 0.74),
             borderRadius: BorderRadius.circular(_height / 2),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.14),
+              color: Colors.white.withValues(alpha: 0.20),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.35),
-                blurRadius: 18,
-                offset: const Offset(0, 6),
-              ),
-            ],
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -687,6 +699,9 @@ class IosTabBar extends StatelessWidget {
                 ],
               );
             },
+          ),
+        ),
+            ),
           ),
         ),
       ),
@@ -905,6 +920,31 @@ class IosPickerField<T> extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+// =========================================================
+// LOADING SPINNER GAYA iOS
+// =========================================================
+
+/// Indikator proses bergaya iOS yang digunakan pada halaman Kasir.
+class IosSpinner extends StatelessWidget {
+  final Color color;
+  final double size;
+
+  const IosSpinner({
+    super.key,
+    this.color = AppColors.primary,
+    this.size = 20,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoActivityIndicator(
+      radius: size / 2,
+      color: color,
     );
   }
 }
