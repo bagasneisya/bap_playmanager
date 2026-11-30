@@ -45,6 +45,7 @@ class _AdminNavigationState extends State<AdminNavigation> {
                 onBack: () => setState(() => activeReport = null),
               )
             : KeuanganScreen(
+                isActive: selectedIndex == 1,
                 onOpenHistory: openHistory,
                 onOpenReport: openReport,
               ),
@@ -81,8 +82,11 @@ class _AdminNavigationState extends State<AdminNavigation> {
           children: [
             const RoleHeader(roleLabel: 'Admin'),
             Expanded(
+              // Status bar sudah ditangani SafeArea di atas, jadi padding atas
+              // dan bawah dihapus agar halaman tidak menambah jarak lagi.
               child: MediaQuery.removePadding(
                 context: context,
+                removeTop: true,
                 removeBottom: true,
                 child: IndexedStack(
                   index: selectedIndex,

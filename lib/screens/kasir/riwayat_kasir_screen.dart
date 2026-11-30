@@ -27,14 +27,6 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
 
   String period = 'Hari';
   DateTime date = DateTime.now();
-  String statusFilter = 'Semua';
-
-  static const List<String> statusOptions = [
-    'Semua',
-    'Berlangsung',
-    'Selesai',
-    'Dibatalkan',
-  ];
 
   @override
   void initState() {
@@ -109,10 +101,8 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
   }
 
   List<Map<String, dynamic>> get incomeRows {
-    return periodRows.where((row) {
-      return row['status_pembayaran'] == 'Lunas' &&
-          row['status'] != 'Dibatalkan';
-    }).toList();
+    // Transaksi yang dikonfirmasi langsung masuk ke pendapatan.
+    return periodRows.where((row) => row['status'] != 'Dibatalkan').toList();
   }
 
   int get totalIncome =>
@@ -123,10 +113,6 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
     final query = searchController.text.trim().toLowerCase();
 
     return periodRows.where((row) {
-      if (statusFilter != 'Semua' && row['status'] != statusFilter) {
-        return false;
-      }
-
       if (query.isEmpty) return true;
 
       return _name(row).toLowerCase().contains(query) ||
@@ -183,7 +169,7 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
                     icon: CupertinoIcons.arrow_up_right,
                     info: isLoading
                         ? 'Memuat transaksi...'
-                        : '${incomeRows.length} transaksi lunas',
+                        : '${incomeRows.length} transaksi',
                   ),
                   const SizedBox(height: 16),
 
@@ -223,15 +209,6 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  // FILTER STATUS
-                  IosSegmented(
-                    options: statusOptions,
-                    value: statusFilter,
-                    fontSize: 10,
-                    height: 38,
-                    onChanged: (value) =>
-                        setState(() => statusFilter = value),
-                  ),
                   const SizedBox(height: 18),
 
                   Row(
@@ -407,8 +384,7 @@ class _RiwayatKasirScreenState extends State<RiwayatKasirScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Pembayaran ${row['metode_pembayaran'] ?? '-'} · '
-            '${row['status_pembayaran'] ?? '-'}',
+            'Pembayaran ${row['metode_pembayaran'] ?? '-'}',
             style: const TextStyle(color: AppColors.muted, fontSize: 10),
           ),
         ],

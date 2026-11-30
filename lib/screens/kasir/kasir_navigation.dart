@@ -117,8 +117,11 @@ class _KasirNavigationState extends State<KasirNavigation>
           children: [
             const RoleHeader(roleLabel: 'Kasir'),
             Expanded(
+              // Status bar sudah ditangani SafeArea di atas, jadi padding atas
+              // dan bawah dihapus agar halaman tidak menambah jarak lagi.
               child: MediaQuery.removePadding(
                 context: context,
+                removeTop: true,
                 removeBottom: true,
                 child: IndexedStack(
                   index: selectedIndex,

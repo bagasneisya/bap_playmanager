@@ -158,6 +158,14 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     }
 
     try {
+      // Lepaskan unit dari transaksi yang sudah habis waktunya. Transaksi
+      // yang dijeda tetap berstatus berlangsung dan unitnya tetap terpesan.
+      try {
+        await supabase.rpc('selesaikan_transaksi_kedaluwarsa');
+      } catch (error) {
+        debugPrint('Gagal menyinkronkan unit rental kedaluwarsa: $error');
+      }
+
       final results = await Future.wait([
         supabase
             .from('ps')
@@ -718,7 +726,45 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       isSaving = true;
     });
 
+    Map<String, dynamic>? profileDiagnosis;
+
     try {
+      // Ambil keadaan profil untuk membantu mendiagnosis penolakan akses dari
+      // fungsi database. Pemeriksaan otorisasi utama tetap berada di Supabase.
+      final user = supabase.auth.currentUser;
+      if (user != null) {
+        try {
+          final profile = await supabase
+              .from('profiles')
+              .select()
+              .eq('id', user.id)
+              .maybeSingle();
+
+          if (profile != null) {
+            profileDiagnosis = Map<String, dynamic>.from(profile);
+            final role = profileDiagnosis['role']?.toString().trim() ?? '';
+            final status = profileDiagnosis['status'] ??
+                profileDiagnosis['status_akun'] ??
+                profileDiagnosis['is_active'] ??
+                profileDiagnosis['aktif'];
+
+            debugPrint(
+              'Diagnostik buat_transaksi: '
+              'user_id=${user.id}, role="$role", status="$status"',
+            );
+          } else {
+            debugPrint(
+              'Diagnostik buat_transaksi: baris profiles untuk '
+              'user_id=${user.id} tidak ditemukan.',
+            );
+          }
+        } catch (profileError) {
+          // Jangan menghentikan penyimpanan hanya karena query diagnostik
+          // tidak diizinkan; RPC tetap menjadi sumber keputusan akses.
+          debugPrint('Profil diagnostik tidak dapat dibaca: $profileError');
+        }
+      }
+
       final response = await supabase.rpc(
         'buat_transaksi',
         params: {
@@ -755,8 +801,10 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       );
 
       // Setelah RPC berhasil, transaksi sudah tersimpan permanen.
-      // Upload foto dilakukan setelahnya.
-      await _uploadBuktiTersimpan();
+      // Lanjutkan proses dokumen di dalam alur submit yang sama.
+      // isSaving memang masih true pada tahap ini, jadi tandai bahwa pemanggilan
+      // berasal dari submit awal agar guard retry tidak menghentikan proses.
+      await _uploadBuktiTersimpan(dariSubmitAwal: true);
     } catch (e) {
       if (!mounted) return;
 
@@ -764,8 +812,31 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         isSaving = false;
       });
 
-      _showMessage('Gagal menyimpan transaksi: $e');
+      _showMessage(_friendlyTransactionError(e, profileDiagnosis));
     }
+  }
+
+  // Mengubah pesan error database menjadi kalimat yang mudah dipahami.
+  String _friendlyTransactionError(
+    Object error,
+    Map<String, dynamic>? profileDiagnosis,
+  ) {
+    final raw = error is PostgrestException ? error.message : error.toString();
+
+    if (raw.toLowerCase().contains('profil atau akses')) {
+      final role = profileDiagnosis?['role']?.toString() ?? 'tidak terbaca';
+      final status = profileDiagnosis?['status'] ??
+          profileDiagnosis?['status_akun'] ??
+          profileDiagnosis?['is_active'] ??
+          profileDiagnosis?['aktif'] ??
+          'kolom status tidak ditemukan';
+
+      return 'Gagal menyimpan transaksi: database menolak akses Kasir. '
+          'Data profil yang terbaca: role="$role", status="$status". '
+          'Periksa validasi role/status pada fungsi Supabase buat_transaksi.';
+    }
+
+    return 'Gagal menyimpan transaksi: $raw';
   }
 
   // Menjadwalkan alarm lokal untuk transaksi yang baru dibuat.
@@ -814,10 +885,12 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
 
   // Mengunggah bukti untuk transaksi yang sudah berhasil dibuat.
   // Jika salah satu upload gagal, upload yang sudah berhasil tidak diulang.
-  Future<void> _uploadBuktiTersimpan() async {
+  Future<void> _uploadBuktiTersimpan({bool dariSubmitAwal = false}) async {
     final transaksiId = transaksiTersimpanId;
 
-    if (transaksiId == null || isSaving) return;
+    // Pemanggilan dari _submitTransaction boleh melanjutkan saat isSaving
+    // masih true. Pemanggilan tombol Coba Lagi tetap dicegah bila sedang sibuk.
+    if (transaksiId == null || (isSaving && !dariSubmitAwal)) return;
 
     setState(() {
       isSaving = true;

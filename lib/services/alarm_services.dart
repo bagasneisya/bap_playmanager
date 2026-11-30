@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
@@ -24,9 +25,17 @@ class AlarmService {
   SupabaseClient get _supabase => Supabase.instance.client;
 
   // Channel notifikasi lama tidak bisa diubah setelah dibuat, sehingga
-  // dipakai id baru agar suara alarm.mp3 dan pengaturan terbaru berlaku.
+  // dipakai id baru agar pengaturan suara sistem Android yang baru berlaku.
   static const String _legacyChannelId = 'bap_alarm_channel';
-  static const String _channelId = 'bap_alarm_channel_v2';
+  static const String _previousChannelId = 'bap_alarm_channel_v2';
+  static const String _lastChannelId = 'bap_alarm_channel_v3';
+  static const String _previousLatestChannelId = 'bap_alarm_channel_v4';
+  static const String _previousV5ChannelId = 'bap_alarm_channel_v5';
+  static const String _previousV6ChannelId = 'bap_alarm_channel_v6';
+  static const String _previousFallbackChannelId = 'bap_alarm_fallback_v1';
+  // Channel baru memakai suara sistem Android agar tidak bergantung pada
+  // resource raw yang pernah gagal ditemukan pada perangkat.
+  static const String _channelId = 'bap_alarm_channel_v7';
   static const String _channelName = 'Alarm Penyewaan BAP';
   static const String _channelDescription =
       'Pengingat waktu selesai penyewaan PlayStation.';
@@ -71,23 +80,32 @@ class AlarmService {
           bapNotificationBackgroundHandler,
     );
 
-    const AndroidNotificationChannel channel = AndroidNotificationChannel(
+    final androidPlugin = _notifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+
+    // Gunakan channel baru dan suara notifikasi sistem Android. Ini sengaja
+    // tidak memakai RawResourceAndroidNotificationSound agar tidak terjadi
+    // PlatformException invalid id_sound pada perangkat yang tidak mengenali
+    // resource alarm dari APK sebelumnya.
+    const alarmChannel = AndroidNotificationChannel(
       _channelId,
       _channelName,
       description: _channelDescription,
       importance: Importance.max,
       playSound: true,
-      sound: RawResourceAndroidNotificationSound('alarm'),
       enableVibration: true,
       audioAttributesUsage: AudioAttributesUsage.alarm,
     );
 
-    final androidPlugin = _notifications.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
-
     await androidPlugin?.deleteNotificationChannel(_legacyChannelId);
-    await androidPlugin?.createNotificationChannel(channel);
+    await androidPlugin?.deleteNotificationChannel(_previousChannelId);
+    await androidPlugin?.deleteNotificationChannel(_lastChannelId);
+    await androidPlugin?.deleteNotificationChannel(_previousLatestChannelId);
+    await androidPlugin?.deleteNotificationChannel(_previousV5ChannelId);
+    await androidPlugin?.deleteNotificationChannel(_previousV6ChannelId);
+    await androidPlugin?.deleteNotificationChannel(_previousFallbackChannelId);
 
+    await androidPlugin?.createNotificationChannel(alarmChannel);
     _initialized = true;
   }
 
@@ -101,14 +119,59 @@ class AlarmService {
     final androidPlugin = _notifications.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
 
-    await androidPlugin?.requestNotificationsPermission();
-    await androidPlugin?.requestExactAlarmsPermission();
+    bool? notificationPermission;
+    bool? exactAlarmPermission;
+    bool? fullScreenPermission;
 
-    await FirebaseMessaging.instance.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
+    try {
+      notificationPermission =
+          await androidPlugin?.requestNotificationsPermission();
+    } catch (error) {
+      debugPrint('Permintaan izin notifikasi gagal: $error');
+    }
+
+    try {
+      exactAlarmPermission =
+          await androidPlugin?.requestExactAlarmsPermission();
+    } catch (error) {
+      // Penolakan/ketidaktersediaan izin exact tidak boleh menghalangi
+      // fallback inexactAllowWhileIdle ketika jadwal dibuat.
+      debugPrint('Permintaan izin exact alarm gagal: $error');
+    }
+
+    // Android 14+ dapat membatasi full-screen intent. Kegagalan izin ini
+    // tidak boleh membatalkan jadwal notifikasi biasa.
+    try {
+      fullScreenPermission =
+          await androidPlugin?.requestFullScreenIntentPermission();
+    } catch (error) {
+      debugPrint('Permintaan izin full-screen intent gagal: $error');
+    }
+
+    final notificationsEnabled =
+        await androidPlugin?.areNotificationsEnabled();
+    final exactAlarmsEnabled =
+        await androidPlugin?.canScheduleExactNotifications();
+
+    debugPrint(
+      'Izin Alarm BAP: '
+      'requestNotifications=$notificationPermission, '
+      'notificationsEnabled=$notificationsEnabled, '
+      'requestExactAlarm=$exactAlarmPermission, '
+      'exactAlarmsEnabled=$exactAlarmsEnabled, '
+      'fullScreenIntent=$fullScreenPermission',
     );
+
+    try {
+      await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    } catch (error) {
+      // FCM adalah jalur tambahan; alarm lokal tetap dapat dijadwalkan.
+      debugPrint('Permintaan izin Firebase Messaging gagal: $error');
+    }
   }
 
   // =========================================================
@@ -494,6 +557,25 @@ class AlarmService {
       tz.local,
     );
 
+    final androidPlugin = _notifications.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    final notificationsEnabled = await androidPlugin?.areNotificationsEnabled();
+    final exactAlarmsEnabled =
+        await androidPlugin?.canScheduleExactNotifications();
+
+    debugPrint(
+      'Pemeriksaan jadwal alarm transaksi $transaksiId: '
+      'notificationsEnabled=$notificationsEnabled, '
+      'exactAlarmsEnabled=$exactAlarmsEnabled, '
+      'channel=$_channelId, sound=android_system_default',
+    );
+
+    if (notificationsEnabled == false) {
+      throw StateError(
+        'Izin notifikasi BAP PlayManager belum diaktifkan pada pengaturan HP.',
+      );
+    }
+
     final androidDetails = AndroidNotificationDetails(
       _channelId,
       _channelName,
@@ -502,19 +584,15 @@ class AlarmService {
       priority: Priority.max,
       category: AndroidNotificationCategory.alarm,
       playSound: true,
-      sound: const RawResourceAndroidNotificationSound('alarm'),
+      // null berarti gunakan suara notifikasi standar dari channel Android.
+      // Channel v7 dibuat baru agar pengaturan lama yang mungkin Silent
+      // atau memakai resource `alarm` tidak terbawa.
       enableVibration: true,
       audioAttributesUsage: AudioAttributesUsage.alarm,
       visibility: NotificationVisibility.public,
       autoCancel: false,
-
-      // Layar menyala dan notifikasi tampil penuh saat HP terkunci/tidur.
       fullScreenIntent: true,
-
-      // FLAG_INSISTENT (4): suara alarm berulang sampai notifikasi
-      // dimatikan lewat tombol atau popup "Matikan Alarm".
       additionalFlags: Int32List.fromList(<int>[4]),
-
       actions: const <AndroidNotificationAction>[
         AndroidNotificationAction(
           'stop_alarm',
@@ -524,21 +602,51 @@ class AlarmService {
       ],
     );
 
-    final notificationDetails = NotificationDetails(
-      android: androidDetails,
-    );
+    Future<void> scheduleWithMode(AndroidScheduleMode mode) async {
+      await _notifications.zonedSchedule(
+        _notificationId(transaksiId),
+        'Waktu Sewa Telah Habis!',
+        'Pelanggan: $namaPelanggan\n'
+            'Unit PlayStation: $nomorPs\n'
+            'Silakan periksa penyewaan.',
+        waktuAlarm,
+        NotificationDetails(android: androidDetails),
+        androidScheduleMode: mode,
+        payload: '$_alarmPayloadPrefix$transaksiId',
+      );
+    }
 
-    await _notifications.zonedSchedule(
-      _notificationId(transaksiId),
-      'Waktu Sewa Telah Habis!',
-      'Pelanggan: $namaPelanggan\n'
-          'Unit PlayStation: $nomorPs\n'
-          'Silakan periksa penyewaan.',
-      waktuAlarm,
-      notificationDetails,
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-      payload: '$_alarmPayloadPrefix$transaksiId',
-    );
+    // Exact alarm membutuhkan akses khusus Android. Jika izin belum diberikan,
+    // tetap pasang notifikasi mode inexact agar transaksi tidak kehilangan
+    // pengingat sama sekali. Mode inexact dapat terlambat dari waktu target.
+    if (exactAlarmsEnabled != true) {
+      debugPrint(
+        'Alarm transaksi $transaksiId: izin exact alarm belum tersedia; '
+        'menggunakan inexactAllowWhileIdle.',
+      );
+      await scheduleWithMode(AndroidScheduleMode.inexactAllowWhileIdle);
+      return;
+    }
+
+    try {
+      await scheduleWithMode(AndroidScheduleMode.exactAllowWhileIdle);
+    } on PlatformException catch (error) {
+      final details =
+          '${error.code} ${error.message ?? ''}'.toLowerCase();
+      final exactPermissionFailure =
+          details.contains('exact_alarm') ||
+          details.contains('exact alarm') ||
+          details.contains('alarm permission') ||
+          details.contains('not permitted');
+
+      if (!exactPermissionFailure) rethrow;
+
+      debugPrint(
+        'Alarm transaksi $transaksiId: Android menolak exact alarm '
+        '(${error.code}). Mencoba inexactAllowWhileIdle.',
+      );
+      await scheduleWithMode(AndroidScheduleMode.inexactAllowWhileIdle);
+    }
   }
 
   // =========================================================
@@ -729,12 +837,22 @@ class AlarmService {
 
     final waktuSelesai = DateTime.parse(waktuSelesaiRaw.toString()).toLocal();
 
-    await scheduleAlarm(
-      transaksiId: transaksiId,
-      namaPelanggan: namaPelanggan,
-      nomorPs: nomorPs,
-      waktuSelesai: waktuSelesai,
-    );
+    try {
+      await scheduleAlarm(
+        transaksiId: transaksiId,
+        namaPelanggan: namaPelanggan,
+        nomorPs: nomorPs,
+        waktuSelesai: waktuSelesai,
+      );
+      result['local_alarm_scheduled'] = true;
+    } catch (error, stackTrace) {
+      // Status transaksi di Supabase sudah berhasil dilanjutkan. Kegagalan
+      // notifikasi lokal tidak boleh membuat UI seolah transaksi tetap dijeda.
+      result['local_alarm_scheduled'] = false;
+      result['local_alarm_error'] = error.toString();
+      debugPrint('Jadwal alarm lokal gagal setelah rental dilanjutkan: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
 
     return result;
   }

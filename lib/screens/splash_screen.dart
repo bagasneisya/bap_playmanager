@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/supabase_services.dart';
 import '../theme/app_colors.dart';
+import '../widgets/diagonal_lines.dart';
 
 import 'login_screen.dart';
 import 'admin/admin_navigation.dart';
@@ -114,38 +115,6 @@ class _SplashScreenState extends State<SplashScreen> {
   }
 
   // =========================================================
-  // DEKORASI DIAGONAL
-  // =========================================================
-
-  Widget _diagonalDecoration({
-    required double width,
-    required double height,
-  }) {
-    return SizedBox(
-      width: width,
-      height: height,
-      child: Stack(
-        children: List.generate(3, (index) {
-          return Positioned(
-            left: index * 38,
-            top: 0,
-            child: Transform.rotate(
-              angle: -0.65,
-              child: Container(
-                width: 9,
-                height: height * 1.4,
-                color: AppColors.primary.withValues(
-                  alpha: 0.16 - (index * 0.025),
-                ),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-
-  // =========================================================
   // ANIMASI LOADING STRIP BIRU
   // =========================================================
 
@@ -190,25 +159,8 @@ class _SplashScreenState extends State<SplashScreen> {
       backgroundColor: AppColors.background,
       body: Stack(
         children: [
-          // Dekorasi atas.
-          Positioned(
-            top: -55,
-            left: -75,
-            child: _diagonalDecoration(
-              width: 240,
-              height: 230,
-            ),
-          ),
-
-          // Dekorasi bawah.
-          Positioned(
-            bottom: -100,
-            right: -65,
-            child: _diagonalDecoration(
-              width: 250,
-              height: 250,
-            ),
-          ),
+          // Dekorasi garis (sama dengan Login).
+          const Positioned.fill(child: DiagonalBackground()),
 
           // KONTEN UTAMA.
           SafeArea(

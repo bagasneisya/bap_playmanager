@@ -68,7 +68,7 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
       var count = 0;
 
       for (final row in List<Map<String, dynamic>>.from(rows)) {
-        if (row['status_pembayaran'] != 'Lunas') continue;
+        // Transaksi yang dikonfirmasi langsung masuk ke pendapatan.
         if (row['status'] == 'Dibatalkan') continue;
 
         total += (row['total_harga'] as num?)?.toInt() ?? 0;
@@ -102,12 +102,21 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
   Future<void> _toggle(RentalItem item) async {
     try {
       if (item.paused) {
-        await alarm.resume(item);
+        final alarmScheduled = await alarm.resume(item);
         if (mounted) {
-          TopAlert.success(
-            context,
-            'Rental ${item.nomorPs} berhasil dilanjutkan.',
-          );
+          if (alarmScheduled) {
+            TopAlert.success(
+              context,
+              'Rental ${item.nomorPs} berhasil dilanjutkan.',
+            );
+          } else {
+            TopAlert.error(
+              context,
+              'Rental ${item.nomorPs} sudah dilanjutkan, tetapi notifikasi '
+              'perangkat belum berhasil dijadwalkan. Segarkan Dashboard '
+              'dan periksa izin alarm HP.',
+            );
+          }
         }
       } else {
         await alarm.pause(item);
@@ -124,8 +133,8 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
         TopAlert.error(
           context,
           item.paused
-              ? 'Gagal melanjutkan rental. Coba lagi.'
-              : 'Gagal menjeda rental. Coba lagi.',
+              ? 'Gagal melanjutkan rental. Detail: $error'
+              : 'Gagal menjeda rental. Detail: $error',
         );
       }
     }
@@ -165,8 +174,8 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
                     amount: loadingIncome ? '...' : Fmt.rupiah(todayIncome),
                     accent: const Color(0xFF2F80FF),
                     icon: CupertinoIcons.arrow_up_right,
-                    info: '${Fmt.dayDate(DateTime.now())}'
-                        '${loadingIncome ? '' : ' · $todayCount transaksi'}'
+                    info: '${loadingIncome ? '-' : todayCount} transaksi'
+                        ' · ${Fmt.dayDate(DateTime.now())}'
                         ' · Ketuk untuk lihat riwayat',
                     onTap: widget.onOpenHistory,
                   ),
@@ -248,6 +257,50 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
                 ),
               ),
             ),
+            GestureDetector(
+              onTap: () async {
+                try {
+                  await alarm.addTestRental(seconds: 20);
+
+                  if (mounted) {
+                    TopAlert.success(
+                      context,
+                      'Alarm uji berhasil dijadwalkan: berbunyi 20 detik lagi.',
+                    );
+                  }
+                } catch (error) {
+                  debugPrint('Gagal menjadwalkan alarm uji: $error');
+
+                  if (mounted) {
+                    TopAlert.error(
+                      context,
+                      'Alarm uji gagal dijadwalkan. Periksa izin notifikasi, '
+                      'alarm presisi, dan suara notifikasi pada pengaturan HP.',
+                    );
+                  }
+                }
+              },
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.6),
+                  ),
+                ),
+                child: const Text(
+                  'Tes alarm',
+                  style: TextStyle(
+                    color: AppColors.cyan,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
             Text(
               '${items.length} aktif',
               style: const TextStyle(

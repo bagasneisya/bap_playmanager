@@ -7,6 +7,7 @@ import 'detail_transaksi_screen.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/period_filter.dart';
 import '../../widgets/top_alert.dart';
+import '../../widgets/rupiah_input_formatter.dart';
 
 class RiwayatKeuanganScreen extends StatefulWidget {
   final String initialTab;
@@ -853,10 +854,11 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                     TextField(
                       controller: amountController,
                       keyboardType: TextInputType.number,
+                      inputFormatters: const [RupiahInputFormatter()],
                       style: const TextStyle(
                         color: AppColors.text,
                       ),
-                      decoration: _inputDecoration('Contoh: 15000'),
+                      decoration: _inputDecoration('Contoh: 15.000'),
                     ),
                     const SizedBox(height: 22),
                     _primaryButton(
@@ -867,15 +869,29 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                               final title = titleController.text.trim();
 
                               final amount = int.tryParse(
-                                amountController.text.trim(),
+                                amountController.text.replaceAll('.', '').trim(),
                               );
 
                               if (title.isEmpty ||
                                   amount == null ||
                                   amount <= 0) {
                                 if (!sheetContext.mounted) return;
+                                TopAlert.auto(
+                                  sheetContext,
+                                  'Isi keterangan dan nominal dengan benar.',
+                                );
+                                return;
+                              }
 
-                                TopAlert.auto(sheetContext, 'Isi keterangan dan nominal dengan benar.');
+                              final availableBalance =
+                                  payment == 'Tunai' ? cashBalance : danaBalance;
+                              if (availableBalance < 0 || amount > availableBalance) {
+                                if (!sheetContext.mounted) return;
+                                TopAlert.auto(
+                                  sheetContext,
+                                  'Saldo $payment tidak mencukupi. '
+                                  'Saldo tersedia: ${rupiah(availableBalance)}.',
+                                );
                                 return;
                               }
 
@@ -893,20 +909,15 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                               });
 
                               try {
-                                final row = <String, dynamic>{
-                                  'keterangan': title,
-                                  'nominal': amount,
-                                  'sumber_saldo': payment,
-                                  'admin_id': userId,
-                                };
-
-                                // Hari ini memakai waktu server; tanggal lain
-                                // disimpan sesuai tanggal pilihan.
-                                if (!DateStamp.isToday(entryDate)) {
-                                  row['created_at'] = DateStamp.iso(entryDate);
-                                }
-
-                                await supabase.from('pengeluaran').insert(row);
+                                await supabase.rpc(
+                                  'proses_pengeluaran_v2',
+                                  params: {
+                                    'p_keterangan': title,
+                                    'p_nominal': amount,
+                                    'p_sumber_saldo': payment,
+                                    'p_created_at': DateStamp.iso(entryDate),
+                                  },
+                                );
 
                                 if (!mounted || !sheetContext.mounted) {
                                   return;
@@ -1552,8 +1563,9 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                         controller: amountController,
                         enabled: !isSaving,
                         keyboardType: TextInputType.number,
+                        inputFormatters: const [RupiahInputFormatter()],
                         style: const TextStyle(color: AppColors.text),
-                        decoration: _inputDecoration('Contoh: 20000'),
+                        decoration: _inputDecoration('Contoh: 20.000'),
                       ),
                       const SizedBox(height: 11),
                       Text(
@@ -1596,38 +1608,26 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
                                 try {
                                   await supabase.rpc(
-                                    'proses_transfer_saldo',
+                                    'proses_transfer_saldo_v2',
                                     params: {
                                       'p_sumber_saldo': fromSource,
                                       'p_nominal': amount,
                                       'p_keterangan':
                                           descriptionController.text.trim(),
+                                      'p_created_at': DateStamp.iso(entryDate),
                                     },
-                                  );
-
-                                  // Menyimpan ke tanggal pilihan.
-                                  final dateSaved =
-                                      await DateStamp.applyToLatestRow(
-                                    supabase,
-                                    table: 'transfer_saldo',
-                                    match: {
-                                      'sumber_saldo': fromSource,
-                                      'nominal': amount,
-                                    },
-                                    date: entryDate,
                                   );
 
                                   if (!mounted || !sheetContext.mounted) return;
-
                                   Navigator.pop(sheetContext);
                                   await loadHistory();
 
                                   if (!mounted) return;
-                                  TopAlert.auto(this.context, dateSaved
-                                            ? '${rupiah(amount)} berhasil dipindahkan dari '
-                                                '$fromSource ke $toSource.'
-                                            : 'Transfer tersimpan, tetapi '
-                                                'tanggalnya belum dapat diubah.');
+                                  TopAlert.auto(
+                                    this.context,
+                                    '${rupiah(amount)} berhasil dipindahkan dari '
+                                    '$fromSource ke $toSource.',
+                                  );
                                 } catch (error) {
                                   if (!sheetContext.mounted) return;
                                   setSheetState(() => isSaving = false);

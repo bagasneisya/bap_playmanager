@@ -64,14 +64,16 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
   // STATE UBAH PASSWORD
   // ---------------------------------------------------------
 
-  final TextEditingController passwordLamaController = TextEditingController();
+  final TextEditingController otpController = TextEditingController();
   final TextEditingController passwordBaruController = TextEditingController();
   final TextEditingController konfirmasiPasswordController =
       TextEditingController();
 
   bool passwordOpen = false;
   bool passwordBusy = false;
-  bool obscurePasswordLama = true;
+  bool otpSent = false;
+  int resendSeconds = 0;
+  Timer? _otpTimer;
   bool obscurePasswordBaru = true;
   bool obscureKonfirmasiPassword = true;
 
@@ -100,7 +102,8 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
     emailLamaController.dispose();
     passwordEmailController.dispose();
     emailBaruController.dispose();
-    passwordLamaController.dispose();
+    otpController.dispose();
+    _otpTimer?.cancel();
     passwordBaruController.dispose();
     konfirmasiPasswordController.dispose();
     super.dispose();
@@ -413,26 +416,81 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
   // =========================================================
 
   void resetFormPassword() {
-    passwordLamaController.clear();
+    otpController.clear();
     passwordBaruController.clear();
     konfirmasiPasswordController.clear();
+    _otpTimer?.cancel();
+    otpSent = false;
+    resendSeconds = 0;
     FocusScope.of(context).unfocus();
   }
 
+  void _startResendTimer() {
+    _otpTimer?.cancel();
+    setState(() => resendSeconds = 60);
+
+    _otpTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      if (resendSeconds <= 1) {
+        timer.cancel();
+        setState(() => resendSeconds = 0);
+      } else {
+        setState(() => resendSeconds--);
+      }
+    });
+  }
+
+  /// Langkah 1: kirim kode OTP ke email akun yang sedang login.
+  Future<void> kirimOtpPassword() async {
+    if (passwordBusy) return;
+
+    final email = SupabaseService.currentUser?.email;
+
+    if (email == null || email.isEmpty) {
+      showMessage('Sesi tidak ditemukan. Silakan login kembali.');
+      return;
+    }
+
+    setState(() => passwordBusy = true);
+    FocusScope.of(context).unfocus();
+
+    try {
+      await SupabaseService.sendPasswordResetOtp(email: email);
+
+      if (!mounted) return;
+
+      setState(() => otpSent = true);
+      _startResendTimer();
+      showSuccess('Kode OTP berhasil dikirim ke $email.');
+    } on AuthException catch (error) {
+      showMessage(_pesanAuth(error));
+    } catch (error) {
+      debugPrint('Gagal mengirim OTP ubah password: $error');
+      showMessage('Gagal mengirim kode OTP. Periksa koneksi.');
+    } finally {
+      if (mounted) setState(() => passwordBusy = false);
+    }
+  }
+
+  /// Langkah 2: verifikasi OTP lalu simpan password baru.
   Future<void> simpanPassword() async {
     if (passwordBusy) return;
 
-    final passwordLama = passwordLamaController.text;
+    final email = SupabaseService.currentUser?.email;
+    final otp = otpController.text.trim();
     final passwordBaru = passwordBaruController.text;
     final konfirmasi = konfirmasiPasswordController.text;
 
-    final user = SupabaseService.currentUser;
-    if (user == null || user.email == null) {
-      showMessage('Sesi Admin tidak ditemukan. Silakan login kembali.');
+    if (email == null || email.isEmpty) {
+      showMessage('Sesi tidak ditemukan. Silakan login kembali.');
       return;
     }
-    if (passwordLama.isEmpty) {
-      showMessage('Password lama wajib diisi.');
+    if (!RegExp(r'^[0-9]{6,8}$').hasMatch(otp)) {
+      showMessage('Masukkan kode OTP dari email Anda.');
       return;
     }
     if (passwordBaru.length < 8) {
@@ -444,10 +502,6 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
       showMessage('Password baru harus mengandung huruf dan angka.');
       return;
     }
-    if (passwordBaru == passwordLama) {
-      showMessage('Password baru tidak boleh sama dengan password lama.');
-      return;
-    }
     if (passwordBaru != konfirmasi) {
       showMessage('Konfirmasi password baru tidak cocok.');
       return;
@@ -457,24 +511,30 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
     FocusScope.of(context).unfocus();
 
     try {
-      // Verifikasi password lama melalui Supabase Auth.
-      await SupabaseService.client.auth.signInWithPassword(
-        email: user.email!,
-        password: passwordLama,
+      // Verifikasi kode OTP yang dikirim ke email.
+      await SupabaseService.verifyPasswordResetOtp(
+        email: email,
+        token: otp,
       );
 
-      await SupabaseService.client.auth.updateUser(
-        UserAttributes(password: passwordBaru),
-      );
+      await SupabaseService.updatePassword(newPassword: passwordBaru);
 
       if (!mounted) return;
       resetFormPassword();
       setState(() => passwordOpen = false);
-      showSuccess('Password Admin berhasil diperbarui.');
+      showSuccess('Password berhasil diperbarui.');
     } on AuthException catch (error) {
-      showMessage(_pesanAuth(error));
+      final text = error.message.toLowerCase();
+
+      if (text.contains('expired') ||
+          text.contains('invalid') ||
+          text.contains('token')) {
+        showMessage('Kode OTP salah atau sudah kedaluwarsa.');
+      } else {
+        showMessage(_pesanAuth(error));
+      }
     } catch (error) {
-      debugPrint('Gagal memperbarui password Admin: $error');
+      debugPrint('Gagal memperbarui password: $error');
       showMessage('Perubahan password gagal. Periksa koneksi dan konfigurasi.');
     } finally {
       if (mounted) setState(() => passwordBusy = false);
@@ -680,32 +740,75 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
           _sectionHeader(
             icon: CupertinoIcons.lock,
             title: 'Ubah Password',
-            description: 'Perbarui password untuk menjaga keamanan akun.',
+            description:
+                'Konfirmasi lewat kode OTP yang dikirim ke email akun.',
           ),
           const SizedBox(height: 12),
           if (!passwordOpen)
             _primaryButton(
               label: 'Ubah Password',
-              icon: Icons.lock_reset_rounded,
+              icon: CupertinoIcons.lock_rotation,
               onPressed: () => setState(() => passwordOpen = true),
             )
-          else ...[
-            _buildInputLabel('Password lama'),
+          else if (!otpSent) ...[
+            _statusBox(
+              'Kode OTP akan dikirim ke $emailAktif. Masukkan kode tersebut '
+              'untuk mengonfirmasi perubahan password.',
+            ),
+            const SizedBox(height: 12),
+            _primaryButton(
+              label: 'Kirim Kode OTP',
+              icon: CupertinoIcons.paperplane,
+              loading: passwordBusy,
+              onPressed: kirimOtpPassword,
+            ),
+            const SizedBox(height: 10),
+            _outlineButton(
+              label: 'Batal',
+              onPressed: passwordBusy
+                  ? null
+                  : () {
+                      resetFormPassword();
+                      setState(() => passwordOpen = false);
+                    },
+            ),
+          ] else ...[
+            _statusBox(
+              'Kode OTP sudah dikirim ke $emailAktif. Cek Gmail Anda lalu '
+              'masukkan kodenya di bawah.',
+            ),
+            const SizedBox(height: 12),
+            _buildInputLabel('Kode OTP'),
             const SizedBox(height: PageStyle.labelGap),
             _buildTextField(
-              controller: passwordLamaController,
-              hint: 'Masukkan password lama',
-              icon: CupertinoIcons.lock,
-              obscureText: obscurePasswordLama,
+              controller: otpController,
+              hint: 'Masukkan kode OTP',
+              icon: CupertinoIcons.number,
+              keyboardType: TextInputType.number,
               enabled: !passwordBusy,
-              suffix: _visibilityButton(
-                obscurePasswordLama,
-                () => setState(
-                  () => obscurePasswordLama = !obscurePasswordLama,
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: GestureDetector(
+                onTap: resendSeconds == 0 && !passwordBusy
+                    ? kirimOtpPassword
+                    : null,
+                child: Text(
+                  resendSeconds == 0
+                      ? 'Kirim ulang kode'
+                      : 'Kirim ulang dalam $resendSeconds dtk',
+                  style: TextStyle(
+                    color: resendSeconds == 0
+                        ? AppColors.cyan
+                        : AppColors.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             _buildInputLabel('Password baru'),
             const SizedBox(height: PageStyle.labelGap),
             _buildTextField(
@@ -745,7 +848,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
             const SizedBox(height: 14),
             _primaryButton(
               label: 'Simpan Password',
-              icon: CupertinoIcons.check_mark,
+              icon: CupertinoIcons.checkmark,
               loading: passwordBusy,
               onPressed: simpanPassword,
             ),

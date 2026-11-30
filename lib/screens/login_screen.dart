@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_colors.dart';
+import '../widgets/diagonal_lines.dart';
 import '../services/supabase_services.dart';
 import '../services/supabase_config.dart';
 import '../widgets/top_alert.dart';
@@ -66,6 +67,25 @@ class _LoginScreenState extends State<LoginScreen> {
   // =========================================================
   // PESAN ERROR AUTH
   // =========================================================
+
+  // Membedakan "username salah" dan "password salah". Supabase hanya
+  // mengembalikan satu pesan umum, sehingga dicek lewat fungsi database
+  // cek_email_terdaftar (lihat sql/cek_email_terdaftar.sql).
+  Future<String> _invalidCredentialsMessage(String email) async {
+    try {
+      final exists = await Supabase.instance.client.rpc(
+        'cek_email_terdaftar',
+        params: {'p_email': email},
+      );
+
+      if (exists == true) return 'Password salah.';
+      if (exists == false) return 'Username salah.';
+    } catch (error) {
+      debugPrint('cek_email_terdaftar belum tersedia: $error');
+    }
+
+    return 'Username atau password salah.';
+  }
 
   String _authErrorMessage(AuthException error) {
     final message = error.message.toLowerCase();
@@ -138,25 +158,6 @@ class _LoginScreenState extends State<LoginScreen> {
   // GARIS DEKORASI
   // =========================================================
 
-  Widget _decorationLines() {
-    return SizedBox(
-      width: 230,
-      height: 170,
-      child: Stack(
-        children: List.generate(7, (index) {
-          return Positioned(
-            left: index * 24.0,
-            child: Container(
-              width: 1,
-              height: 170,
-              color: const Color(0xFF10243B).withValues(alpha: 0.65),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-
   // =========================================================
   // LOGIN
   // =========================================================
@@ -167,18 +168,13 @@ class _LoginScreenState extends State<LoginScreen> {
     final String email = emailController.text.trim();
     final String password = passwordController.text;
 
-    if (email.isEmpty) {
-      _showError('Silakan isi email Anda.');
+    if (email.isEmpty || password.isEmpty) {
+      _showError('Silakan isi email dan password Anda.');
       return;
     }
 
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       _showError('Format email tidak valid.');
-      return;
-    }
-
-    if (password.isEmpty) {
-      _showError('Silakan isi password Anda.');
       return;
     }
 
@@ -301,7 +297,15 @@ class _LoginScreenState extends State<LoginScreen> {
       }
 
       if (mounted) {
-        _showError(_authErrorMessage(error));
+        final isInvalid = error.message
+            .toLowerCase()
+            .contains('invalid login credentials');
+
+        _showError(
+          isInvalid
+              ? await _invalidCredentialsMessage(email)
+              : _authErrorMessage(error),
+        );
       }
     } on PostgrestException catch (error, stackTrace) {
       debugPrint('DATABASE ERROR: ${error.message}');
@@ -370,25 +374,8 @@ class _LoginScreenState extends State<LoginScreen> {
         backgroundColor: AppColors.background,
         body: Stack(
           children: [
-            // DEKORASI ATAS
-            Positioned(
-              top: -65,
-              left: -75,
-              child: Transform.rotate(
-                angle: -0.55,
-                child: _decorationLines(),
-              ),
-            ),
-
-            // DEKORASI BAWAH
-            Positioned(
-              bottom: -75,
-              right: -85,
-              child: Transform.rotate(
-                angle: -0.55,
-                child: _decorationLines(),
-              ),
-            ),
+            // DEKORASI GARIS (sama dengan Splash)
+            const Positioned.fill(child: DiagonalBackground()),
 
             SafeArea(
               child: LayoutBuilder(

@@ -59,6 +59,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Receiver untuk tombol aksi pada notifikasi alarm -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
+            android:exported="false" />
+
         <!-- Penerima alarm terjadwal -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"

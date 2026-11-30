@@ -66,8 +66,17 @@ class RentalAlarmController extends ChangeNotifier {
   /// ID transaksi yang sedang diproses jeda/lanjut.
   final Set<int> busyIds = {};
 
+  // Rental uji (lokal, tanpa database) untuk mencoba alarm.
+  static const int _testBaseId = 2000000000;
+  int _testCounter = 0;
+  final List<RentalItem> _testItems = [];
+
+  bool isTest(RentalItem item) => item.id >= _testBaseId;
+
   Timer? _ticker;
   Timer? _debounce;
+  DateTime? _lastExpirySweep;
+  bool _expirySweepRunning = false;
   StreamSubscription<List<Map<String, dynamic>>>? _subscription;
 
   final Set<String> _announced = {};
@@ -143,6 +152,27 @@ class RentalAlarmController extends ChangeNotifier {
   }
 
   // =========================================================
+  // MENYELESAIKAN RENTAL KEDALUWARSA DAN MELEPAS UNIT PS
+  // =========================================================
+
+  Future<int> _completeExpiredRentals() async {
+    if (_supabase.auth.currentUser == null || _expirySweepRunning) return 0;
+    _expirySweepRunning = true;
+    _lastExpirySweep = DateTime.now();
+    try {
+      final result = await _supabase.rpc('selesaikan_transaksi_kedaluwarsa');
+      if (result is num) return result.toInt();
+      return int.tryParse(result?.toString() ?? '') ?? 0;
+    } catch (error) {
+      // Tetap muat daftar alarm jika RPC belum dipasang pada Supabase.
+      debugPrint('Sinkronisasi penyelesaian rental belum tersedia: $error');
+      return 0;
+    } finally {
+      _expirySweepRunning = false;
+    }
+  }
+
+  // =========================================================
   // MEMUAT DATA
   // =========================================================
 
@@ -154,6 +184,8 @@ class RentalAlarmController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      await _completeExpiredRentals();
+
       final rows = await _supabase.from('transaksi').select('''
             id,
             kode_transaksi,
@@ -164,10 +196,16 @@ class RentalAlarmController extends ChangeNotifier {
             ps(nomor, jenis)
           ''').eq('status', 'Berlangsung').order('waktu_selesai');
 
-      items = List<Map<String, dynamic>>.from(rows)
-          .map(_parse)
-          .whereType<RentalItem>()
-          .toList();
+      items = [
+        ...List<Map<String, dynamic>>.from(rows)
+            .map(_parse)
+            .whereType<RentalItem>(),
+        ..._testItems,
+      ];
+
+      // Refresh dashboard juga memulihkan notifikasi lokal yang sebelumnya
+      // gagal dipasang (misalnya izin alarm baru saja diaktifkan).
+      await _syncDeviceNotifications(items);
     } catch (error) {
       debugPrint('Gagal memuat rental berlangsung: $error');
       errorMessage = 'Gagal memuat rental berlangsung.';
@@ -209,13 +247,47 @@ class RentalAlarmController extends ChangeNotifier {
     );
   }
 
+  /// Menyamakan jadwal notifikasi Android dengan transaksi yang masih aktif.
+  /// Error per transaksi dicatat, tetapi tidak menggagalkan pemuatan dashboard.
+  Future<void> _syncDeviceNotifications(List<RentalItem> rentals) async {
+    final now = DateTime.now();
+
+    for (final item in rentals) {
+      try {
+        if (item.paused || item.remaining(now) <= Duration.zero) {
+          await AlarmService.instance.cancelAlarm(item.id);
+          continue;
+        }
+
+        await AlarmService.instance.scheduleAlarm(
+          transaksiId: item.id,
+          namaPelanggan: item.nama,
+          nomorPs: item.nomorPs,
+          waktuSelesai: item.selesai,
+        );
+      } catch (error) {
+        debugPrint(
+          'Gagal sinkronkan notifikasi lokal transaksi ${item.id}: $error',
+        );
+      }
+    }
+  }
+
   // =========================================================
   // TIMER
   // =========================================================
 
   void _tick() {
-    if (items.isEmpty) return;
+    final now = DateTime.now();
+    final lastSweep = _lastExpirySweep;
+    if (!_expirySweepRunning &&
+        (lastSweep == null || now.difference(lastSweep).inSeconds >= 30)) {
+      _completeExpiredRentals().then((finishedCount) {
+        if (finishedCount > 0) _scheduleReload();
+      });
+    }
 
+    if (items.isEmpty) return;
     notifyListeners();
     _checkFinished();
   }
@@ -257,10 +329,79 @@ class RentalAlarmController extends ChangeNotifier {
   /// Mematikan suara alarm dari popup "Rental selesai".
   Future<void> stopRinging(RentalItem item) async {
     await AlarmService.instance.stopAlarm(item.id);
+
+    // Rental uji dihapus setelah alarmnya dimatikan.
+    if (isTest(item)) {
+      _testItems.removeWhere((e) => e.id == item.id);
+      items = items.where((e) => e.id != item.id).toList();
+      notifyListeners();
+    }
+  }
+
+  /// Membuat rental uji yang selesai dalam [seconds] detik.
+  /// Tidak memakai database, sehingga alarm, popup, serta jeda/lanjut
+  /// bisa dicoba tanpa membuat transaksi.
+  Future<void> addTestRental({int seconds = 20}) async {
+    await AlarmService.instance.requestPermissions();
+
+    _testCounter++;
+
+    final now = DateTime.now();
+
+    final item = RentalItem(
+      id: _testBaseId + _testCounter,
+      kode: 'TES-$_testCounter',
+      nama: 'Pelanggan Uji',
+      nomorPs: 'PS TES',
+      jenisPs: 'Simulasi',
+      mulai: now,
+      selesai: now.add(Duration(seconds: seconds)),
+      dijedaPada: null,
+    );
+
+    // Jadwalkan notifikasi sistem terlebih dahulu. Jika izin Android belum
+    // tersedia, rental uji tidak ditampilkan sebagai alarm yang berhasil.
+    await AlarmService.instance.scheduleAlarm(
+      transaksiId: item.id,
+      namaPelanggan: item.nama,
+      nomorPs: item.nomorPs,
+      waktuSelesai: item.selesai,
+    );
+
+    _testItems.add(item);
+    items = [...items, item];
+    notifyListeners();
+  }
+
+  void _replaceTest(RentalItem updated) {
+    final index = _testItems.indexWhere((e) => e.id == updated.id);
+    if (index == -1) return;
+
+    _testItems[index] = updated;
+    items = items.map((e) => e.id == updated.id ? updated : e).toList();
+    notifyListeners();
   }
 
   Future<void> pause(RentalItem item) async {
     if (busyIds.contains(item.id)) return;
+
+    if (isTest(item)) {
+      await AlarmService.instance.cancelAlarm(item.id);
+
+      _replaceTest(
+        RentalItem(
+          id: item.id,
+          kode: item.kode,
+          nama: item.nama,
+          nomorPs: item.nomorPs,
+          jenisPs: item.jenisPs,
+          mulai: item.mulai,
+          selesai: item.selesai,
+          dijedaPada: DateTime.now(),
+        ),
+      );
+      return;
+    }
 
     busyIds.add(item.id);
     notifyListeners();
@@ -276,19 +417,52 @@ class RentalAlarmController extends ChangeNotifier {
     }
   }
 
-  Future<void> resume(RentalItem item) async {
-    if (busyIds.contains(item.id)) return;
+  Future<bool> resume(RentalItem item) async {
+    if (busyIds.contains(item.id)) return false;
+
+    if (isTest(item) && item.dijedaPada != null) {
+      // Waktu jeda tidak dihitung: waktu selesai bergeser sebesar lama jeda.
+      final newEnd = item.selesai.add(
+        DateTime.now().difference(item.dijedaPada!),
+      );
+
+      // Jadwalkan ulang lebih dahulu. Jika Android menolak jadwal, kartu
+      // tetap berstatus Dijeda sehingga pengguna masih bisa mencoba lagi.
+      await AlarmService.instance.scheduleAlarm(
+        transaksiId: item.id,
+        namaPelanggan: item.nama,
+        nomorPs: item.nomorPs,
+        waktuSelesai: newEnd,
+      );
+
+      _replaceTest(
+        RentalItem(
+          id: item.id,
+          kode: item.kode,
+          nama: item.nama,
+          nomorPs: item.nomorPs,
+          jenisPs: item.jenisPs,
+          mulai: item.mulai,
+          selesai: newEnd,
+          dijedaPada: null,
+        ),
+      );
+      return true;
+    }
 
     busyIds.add(item.id);
     notifyListeners();
 
+    var localAlarmScheduled = false;
     try {
-      await AlarmService.instance.resumeTransactionAlarm(
+      final result = await AlarmService.instance.resumeTransactionAlarm(
         transaksiId: item.id,
         namaPelanggan: item.nama,
         nomorPs: item.nomorPs,
       );
+      localAlarmScheduled = result['local_alarm_scheduled'] != false;
       await reload();
+      return localAlarmScheduled;
     } finally {
       busyIds.remove(item.id);
       notifyListeners();

@@ -15,9 +15,9 @@ class RoleHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         PageStyle.horizontalPadding - 4,
-        4,
-        PageStyle.horizontalPadding,
         2,
+        PageStyle.horizontalPadding,
+        0,
       ),
       child: Row(
         children: [
