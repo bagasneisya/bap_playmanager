@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../services/bukti_foto_picker.dart';
+import '../screens/kasir/ktp_capture_screen.dart';
 import './top_alert.dart';
 
 class BuktiFotoWidget extends StatefulWidget {
@@ -12,6 +13,7 @@ class BuktiFotoWidget extends StatefulWidget {
   final ValueChanged<File?> onFotoChanged;
   final bool hanyaLihat;
   final bool tampilkanJudul;
+  final bool ktpCameraGuide;
 
   const BuktiFotoWidget({
     super.key,
@@ -20,6 +22,7 @@ class BuktiFotoWidget extends StatefulWidget {
     required this.onFotoChanged,
     this.hanyaLihat = false,
     this.tampilkanJudul = true,
+    this.ktpCameraGuide = false,
   });
 
   @override
@@ -90,7 +93,13 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
 
     try {
       final foto = kamera
-          ? await BuktiFotoPicker.ambilDariKamera()
+          ? widget.ktpCameraGuide
+              ? await Navigator.of(context).push<File?>(
+                  MaterialPageRoute<File?>(
+                    builder: (_) => const KtpCaptureScreen(),
+                  ),
+                )
+              : await BuktiFotoPicker.ambilDariKamera()
           : await BuktiFotoPicker.pilihDariGaleri();
 
       if (!mounted) return;

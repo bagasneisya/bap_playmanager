@@ -150,6 +150,8 @@ class TopAlert {
   }) {
     if (!context.mounted) return;
 
+    // Pastikan hanya ada satu notifikasi aktif. Notifikasi sebelumnya dan
+    // timer-nya dibersihkan sebelum notifikasi baru ditampilkan.
     dismiss();
 
     final overlay = Overlay.maybeOf(
@@ -172,9 +174,11 @@ class TopAlert {
           child: Material(
             color: Colors.transparent,
             child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 17,
-                vertical: 16,
+              padding: const EdgeInsets.only(
+                left: 17,
+                top: 14,
+                right: 8,
+                bottom: 14,
               ),
               decoration: BoxDecoration(
                 color: backgroundColor,
@@ -209,22 +213,23 @@ class TopAlert {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      if (identical(_entry, entry)) {
-                        dismiss();
-                      }
-                    },
-                    child: const Padding(
-                      padding: EdgeInsets.all(4),
-                      child: Icon(
-                        CupertinoIcons.xmark,
-                        color: Colors.white,
-                        size: 22,
-                      ),
+                  const SizedBox(width: 4),
+                  // IconButton menyediakan area sentuh yang cukup besar dan
+                  // menerima aksi tekan secara konsisten pada OverlayEntry.
+                  IconButton(
+                    tooltip: 'Tutup notifikasi',
+                    onPressed: dismiss,
+                    icon: const Icon(
+                      CupertinoIcons.xmark,
+                      color: Colors.white,
+                      size: 22,
                     ),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 44,
+                      height: 44,
+                    ),
+                    visualDensity: VisualDensity.standard,
                   ),
                 ],
               ),
@@ -235,16 +240,13 @@ class TopAlert {
     );
 
     _entry = entry;
-
     overlay.insert(entry);
 
-    _timer = Timer(
-      const Duration(seconds: 4),
-      () {
-        if (identical(_entry, entry)) {
-          dismiss();
-        }
-      },
-    );
+    // Auto-dismiss tetap aktif walaupun pengguna tidak menekan tombol X.
+    _timer = Timer(const Duration(seconds: 4), () {
+      if (identical(_entry, entry)) {
+        dismiss();
+      }
+    });
   }
 }

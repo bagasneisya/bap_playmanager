@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../theme/app_colors.dart';
 import 'cetak_laporan_screen.dart';
 import '../../theme/page_style.dart';
+import '../../widgets/balance_info.dart';
 import '../../widgets/ios_widgets.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/period_filter.dart';
@@ -476,9 +477,10 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                     const SizedBox(height: 20),
                     _fieldLabel('Sumber Saldo'),
                     const SizedBox(height: 9),
-                    _choiceRow(
-                      value: source,
-                      options: const ['Tunai', 'QRIS'],
+                    BalanceInfoRow(
+                      cash: cashBalance,
+                      qris: danaBalance,
+                      selected: source,
                       onChanged: (value) {
                         setSheetState(() => source = value);
                       },
@@ -663,9 +665,10 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                     const SizedBox(height: 18),
                     _fieldLabel('Dari Sumber Saldo'),
                     const SizedBox(height: 9),
-                    _choiceRow(
-                      value: fromSource,
-                      options: const ['Tunai', 'QRIS'],
+                    BalanceInfoRow(
+                      cash: cashBalance,
+                      qris: danaBalance,
+                      selected: fromSource,
                       onChanged: (value) {
                         setSheetState(() {
                           fromSource = value;
@@ -730,14 +733,6 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       inputFormatters: const [RupiahInputFormatter()],
                       style: const TextStyle(color: AppColors.text),
                       decoration: _decoration('Contoh: 20.000'),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Saldo sumber saat ini: ${rupiah(fromBalance)}',
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                      ),
                     ),
                     const SizedBox(height: 24),
                     _primaryButton(
@@ -963,51 +958,6 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           width: 1.4,
         ),
       ),
-    );
-  }
-
-  static Widget _choiceRow({
-    required String value,
-    required List<String> options,
-    required ValueChanged<String> onChanged,
-  }) {
-    return Row(
-      children: options.map((option) {
-        final selected = value == option;
-
-        return Expanded(
-          child: GestureDetector(
-            onTap: () => onChanged(option),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              margin: EdgeInsets.only(
-                right: option == options.first ? 8 : 0,
-                left: option == options.last ? 8 : 0,
-              ),
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              decoration: BoxDecoration(
-                color: selected
-                    ? AppColors.primary.withValues(alpha: 0.14)
-                    : AppColors.surfaceLight,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: selected ? AppColors.primary : AppColors.border,
-                ),
-              ),
-              child: Center(
-                child: Text(
-                  option,
-                  style: TextStyle(
-                    color: selected ? AppColors.cyan : AppColors.muted,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      }).toList(),
     );
   }
 
@@ -1280,7 +1230,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
             _actionButton(
               icon: CupertinoIcons.arrow_swap,
               label: 'Transfer Saldo',
-              onPressed: () => widget.onOpenHistory?.call('Transfer'),
+              onPressed: showTransferForm,
             ),
             const SizedBox(width: 10),
             _actionButton(

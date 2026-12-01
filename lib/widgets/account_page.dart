@@ -356,36 +356,6 @@ class _AccountPageState extends State<AccountPage> {
                   _emailCard(),
                   const SizedBox(height: PageStyle.sectionGap),
                   const AccountSecuritySections(),
-                  const SizedBox(height: PageStyle.sectionGap),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: OutlinedButton.icon(
-                      onPressed: isLoggingOut ? null : _confirmLogout,
-                      icon: isLoggingOut
-                          ? const IosSpinner(
-                              color: AppColors.danger,
-                              size: 18,
-                            )
-                          : const Icon(
-                              CupertinoIcons.square_arrow_right,
-                              size: 18,
-                            ),
-                      label: Text(
-                        isLoggingOut ? 'Memproses...' : 'Keluar dari Akun',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.danger,
-                        side: BorderSide(
-                          color: AppColors.danger.withValues(alpha: 0.55),
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -495,21 +465,49 @@ class _AccountPageState extends State<AccountPage> {
             ),
           ),
           const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceLight,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Text(
-              widget.roleLabel.toUpperCase(),
-              style: const TextStyle(
-                color: AppColors.cyan,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.7,
+          // Tombol keluar ditampilkan sendiri tanpa label peran di sebelahnya.
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              GestureDetector(
+                onTap: isLoggingOut ? null : _confirmLogout,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: AppColors.danger.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: AppColors.danger.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      isLoggingOut
+                          ? const IosSpinner(
+                              color: AppColors.danger,
+                              size: 13,
+                            )
+                          : const Icon(
+                              CupertinoIcons.square_arrow_right,
+                              color: AppColors.danger,
+                              size: 14,
+                            ),
+                      const SizedBox(width: 6),
+                      Text(
+                        isLoggingOut ? 'Memproses' : 'Keluar',
+                        style: const TextStyle(
+                          color: AppColors.danger,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),

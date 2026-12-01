@@ -7,6 +7,7 @@ import 'detail_transaksi_screen.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/period_filter.dart';
 import '../../widgets/top_alert.dart';
+import '../../widgets/balance_info.dart';
 import '../../widgets/rupiah_input_formatter.dart';
 
 class RiwayatKeuanganScreen extends StatefulWidget {
@@ -800,53 +801,13 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                     const SizedBox(height: 18),
                     _filterHeading('Sumber Pembayaran'),
                     const SizedBox(height: 9),
-                    Row(
-                      children: ['Tunai', 'QRIS'].map((option) {
-                        final selected = payment == option;
-
-                        return Expanded(
-                          child: GestureDetector(
-                            onTap: () {
-                              setSheetState(() {
-                                payment = option;
-                              });
-                            },
-                            child: Container(
-                              margin: EdgeInsets.only(
-                                right: option == 'Tunai' ? 6 : 0,
-                                left: option == 'QRIS' ? 6 : 0,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 14,
-                              ),
-                              decoration: BoxDecoration(
-                                color: selected
-                                    ? AppColors.primary.withValues(
-                                        alpha: 0.15,
-                                      )
-                                    : AppColors.surfaceLight,
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: selected
-                                      ? AppColors.primary
-                                      : AppColors.border,
-                                ),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  option,
-                                  style: TextStyle(
-                                    color: selected
-                                        ? AppColors.cyan
-                                        : AppColors.muted,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
+                    BalanceInfoRow(
+                      cash: cashBalance,
+                      qris: danaBalance,
+                      selected: payment,
+                      onChanged: (value) {
+                        setSheetState(() => payment = value);
+                      },
                     ),
                     const SizedBox(height: 18),
                     _filterHeading('Nominal'),
@@ -1456,56 +1417,16 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                       const SizedBox(height: 18),
                       _filterHeading('Dari Sumber Saldo'),
                       const SizedBox(height: 9),
-                      Row(
-                        children: ['Tunai', 'QRIS'].map((option) {
-                          final selected = fromSource == option;
-                          return Expanded(
-                            child: GestureDetector(
-                              onTap: isSaving
-                                  ? null
-                                  : () {
-                                      setSheetState(() {
-                                        fromSource = option;
-                                        toSource = option == 'Tunai'
-                                            ? 'QRIS'
-                                            : 'Tunai';
-                                      });
-                                    },
-                              child: Container(
-                                margin: EdgeInsets.only(
-                                  right: option == 'Tunai' ? 6 : 0,
-                                  left: option == 'QRIS' ? 6 : 0,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 14,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? AppColors.primary
-                                          .withValues(alpha: 0.15)
-                                      : AppColors.surfaceLight,
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(
-                                    color: selected
-                                        ? AppColors.primary
-                                        : AppColors.border,
-                                  ),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    option,
-                                    style: TextStyle(
-                                      color: selected
-                                          ? AppColors.cyan
-                                          : AppColors.muted,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
+                      BalanceInfoRow(
+                        cash: cashBalance,
+                        qris: danaBalance,
+                        selected: fromSource,
+                        onChanged: (value) {
+                          setSheetState(() {
+                            fromSource = value;
+                            toSource = value == 'Tunai' ? 'QRIS' : 'Tunai';
+                          });
+                        },
                       ),
                       const SizedBox(height: 18),
                       _filterHeading('Ke Tujuan'),
@@ -1566,14 +1487,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                         inputFormatters: const [RupiahInputFormatter()],
                         style: const TextStyle(color: AppColors.text),
                         decoration: _inputDecoration('Contoh: 20.000'),
-                      ),
-                      const SizedBox(height: 11),
-                      Text(
-                        'Saldo $fromSource saat ini: ${rupiah(fromBalance)}',
-                        style: const TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 11,
-                        ),
                       ),
                       const SizedBox(height: 22),
                       _primaryButton(

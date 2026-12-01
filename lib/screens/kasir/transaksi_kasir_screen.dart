@@ -51,6 +51,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   bool ktpTerunggah = false;
   bool buktiPembayaranTerunggah = false;
   bool ktpWajibUntukTransaksi = false;
+  bool alarmTransaksiTerjadwal = false;
 
   // Bawa Pulang: foto KTP wajib (berapa pun durasinya).
   bool get requiresKtp => selectedRental == 'Bawa Pulang';
@@ -608,6 +609,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     required bool uploaded,
     required String hint,
     required ValueChanged<File?> onChanged,
+    bool isKtp = false,
   }) {
     final done = foto != null || uploaded;
     final color = done ? AppColors.success : AppColors.warning;
@@ -663,6 +665,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
               tampilkanJudul: false,
               foto: foto,
               onFotoChanged: onChanged,
+              ktpCameraGuide: isKtp,
             ),
           ),
           const SizedBox(height: 8),
@@ -794,7 +797,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
 
       // Jadwalkan alarm pada HP yang membuat transaksi.
       // Kegagalan alarm tidak membatalkan transaksi yang sudah tersimpan.
-      await _scheduleAlarmForSavedTransaction(
+      alarmTransaksiTerjadwal = await _scheduleAlarmForSavedTransaction(
         transaksiId: id,
         namaPelanggan: namaController.text.trim(),
         nomorPs: selectedUnit?['nomor']?.toString() ?? '-',
@@ -840,7 +843,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   }
 
   // Menjadwalkan alarm lokal untuk transaksi yang baru dibuat.
-  Future<void> _scheduleAlarmForSavedTransaction({
+  Future<bool> _scheduleAlarmForSavedTransaction({
     required int transaksiId,
     required String namaPelanggan,
     required String nomorPs,
@@ -868,18 +871,12 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         waktuSelesai: waktuSelesai,
       );
 
-      if (mounted) {
-        _showMessage('Alarm transaksi berhasil dijadwalkan di HP ini.');
-      }
+      // Jangan tampilkan toast sukses di tahap ini. Notifikasi final akan
+      // ditampilkan satu kali setelah proses upload dokumen selesai.
+      return true;
     } catch (e) {
       debugPrint('Gagal menjadwalkan alarm transaksi $transaksiId: $e');
-
-      if (mounted) {
-        _showMessage(
-          'Transaksi tersimpan, tetapi alarm gagal dijadwalkan. '
-          'Periksa izin notifikasi dan alarm HP. Detail: $e',
-        );
-      }
+      return false;
     }
   }
 
@@ -937,7 +934,11 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         isSaving = false;
       });
 
-      _showMessage('Transaksi $kode berhasil disimpan.');
+      final pesanSukses = alarmTransaksiTerjadwal
+          ? 'Transaksi $kode berhasil disimpan dan alarm berhasil dijadwalkan.'
+          : 'Transaksi $kode berhasil disimpan, tetapi alarm belum berhasil '
+              'dijadwalkan. Periksa izin notifikasi dan alarm HP.';
+      _showMessage(pesanSukses);
       RentalAlarmController.instance.reload();
 
       _resetFormAfterSuccess();
@@ -973,6 +974,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       ktpTerunggah = false;
       buktiPembayaranTerunggah = false;
       ktpWajibUntukTransaksi = false;
+      alarmTransaksiTerjadwal = false;
 
       selectedUnitId = null;
       selectedDuration = null;
@@ -1184,6 +1186,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                         uploaded: ktpTerunggah,
                         hint: 'Foto KTP pelanggan sebagai jaminan sewa '
                             'dibawa pulang. Wajib sebelum konfirmasi.',
+                        isKtp: true,
                         onChanged: (foto) {
                           setState(() => fotoKtp = foto);
                         },

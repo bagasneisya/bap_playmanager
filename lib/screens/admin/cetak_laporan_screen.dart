@@ -808,7 +808,9 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                // Ruang kosong di bawah agar tombol terakhir bisa digulir sampai
+                // berada di atas navbar yang melayang.
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 130),
                 children: [
                   Row(
                     children: [
