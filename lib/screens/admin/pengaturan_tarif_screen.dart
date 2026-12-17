@@ -4,8 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
 import '../../widgets/ios_widgets.dart';
-import '../../widgets/top_alert.dart';
 
+import '../../widgets/top_alert.dart';
 class PengaturanTarifScreen extends StatefulWidget {
   const PengaturanTarifScreen({super.key});
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -11,6 +13,28 @@ class SupabaseService {
   // =========================================================
 
   static final SupabaseClient client = Supabase.instance.client;
+
+  // Deep link yang sudah didaftarkan pada AndroidManifest.xml dan
+  // perlu ditambahkan ke Supabase Auth > URL Configuration > Redirect URLs.
+  static const String authRedirectUrl =
+      'bapplaymanager://reset-password';
+
+  // Menandai verifikasi OTP yang dimulai dari layar aplikasi sendiri.
+  // AuthChangeEvent.passwordRecovery dari proses ini ditangani oleh layar
+  // ResetPassword/AccountSecurity, bukan dinavigasikan dua kali oleh main.dart.
+  static bool _manualRecoveryVerificationInProgress = false;
+  static Timer? _manualRecoverySuppressionTimer;
+
+  static bool get isManualRecoveryVerificationInProgress =>
+      _manualRecoveryVerificationInProgress;
+
+  /// Membersihkan penanda setelah event passwordRecovery manual diterima.
+  /// Timer menjadi pengaman jika versi SDK tertentu tidak mengirim event.
+  static void consumeManualRecoveryEvent() {
+    _manualRecoverySuppressionTimer?.cancel();
+    _manualRecoverySuppressionTimer = null;
+    _manualRecoveryVerificationInProgress = false;
+  }
 
   // =========================================================
   // PENGGUNA AKTIF
@@ -56,9 +80,9 @@ class SupabaseService {
   // =========================================================
 
   static Future<void> signOutAfterPasswordReset() async {
-    await client.auth.signOut(
-      scope: SignOutScope.local,
-    );
+    // Gunakan jalur logout yang sama agar subscription realtime dan token
+    // alarm perangkat ini juga dihentikan setelah pemulihan password.
+    await logout();
   }
 
   // =========================================================
@@ -88,6 +112,7 @@ class SupabaseService {
   }) async {
     await client.auth.resetPasswordForEmail(
       email.trim(),
+      redirectTo: authRedirectUrl,
     );
   }
 
@@ -99,11 +124,26 @@ class SupabaseService {
     required String email,
     required String token,
   }) async {
-    return await client.auth.verifyOTP(
-      type: OtpType.recovery,
-      email: email.trim(),
-      token: token.trim(),
+    _manualRecoveryVerificationInProgress = true;
+    _manualRecoverySuppressionTimer?.cancel();
+    _manualRecoverySuppressionTimer = Timer(
+      const Duration(seconds: 10),
+      () {
+        _manualRecoveryVerificationInProgress = false;
+        _manualRecoverySuppressionTimer = null;
+      },
     );
+
+    try {
+      return await client.auth.verifyOTP(
+        type: OtpType.recovery,
+        email: email.trim(),
+        token: token.trim(),
+      );
+    } catch (_) {
+      consumeManualRecoveryEvent();
+      rethrow;
+    }
   }
 
   // =========================================================
@@ -117,6 +157,27 @@ class SupabaseService {
       UserAttributes(
         password: newPassword,
       ),
+    );
+  }
+
+  // Mengirim magic link verifikasi email lama tanpa membuat akun baru.
+  static Future<void> sendEmailVerificationLink({
+    required String email,
+  }) async {
+    await client.auth.signInWithOtp(
+      email: email.trim(),
+      shouldCreateUser: false,
+      emailRedirectTo: authRedirectUrl,
+    );
+  }
+
+  // Mengirim permintaan perubahan email dengan redirect kembali ke aplikasi.
+  static Future<UserResponse> updateEmail({
+    required String newEmail,
+  }) async {
+    return await client.auth.updateUser(
+      UserAttributes(email: newEmail.trim()),
+      emailRedirectTo: authRedirectUrl,
     );
   }
 

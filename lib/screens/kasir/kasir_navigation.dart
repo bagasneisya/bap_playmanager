@@ -2,16 +2,17 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../../services/rental_alarm_controller.dart';
 import '../../services/time_format.dart';
 import '../../theme/app_colors.dart';
+import '../../widgets/account_page.dart';
 import '../../widgets/ios_widgets.dart';
-import '../../widgets/role_header.dart';
+import '../../widgets/page_header.dart';
 import 'dashboard_kasir_screen.dart';
 import 'transaksi_kasir_screen.dart';
 import 'riwayat_kasir_screen.dart';
-import 'profil_kasir_screen.dart';
 
 class KasirNavigation extends StatefulWidget {
   const KasirNavigation({super.key});
@@ -26,10 +27,18 @@ class _KasirNavigationState extends State<KasirNavigation>
 
   final RentalAlarmController _alarm = RentalAlarmController.instance;
   StreamSubscription<RentalItem>? _finishedSub;
+  Timer? _stoppedNotificationPoll;
+  bool _checkingStoppedNotifications = false;
 
   // Antrean popup agar beberapa rental selesai tidak saling menimpa.
   final List<RentalItem> _queue = [];
   bool _showingPopup = false;
+  RentalItem? _activePopupItem;
+  BuildContext? _activePopupContext;
+
+  static const MethodChannel _alarmChannel = MethodChannel(
+    'com.example.bap_playmanager/native_alarm',
+  );
 
   List<Widget> get pages => [
         DashboardKasirScreen(
@@ -37,7 +46,7 @@ class _KasirNavigationState extends State<KasirNavigation>
         ),
         const TransaksiKasirScreen(),
         const RiwayatKasirScreen(),
-        const ProfilKasirScreen(),
+        const AccountPage(roleLabel: 'Kasir'),
       ];
 
   final List<IconData> navigationIcons = const [
@@ -65,12 +74,21 @@ class _KasirNavigationState extends State<KasirNavigation>
     });
 
     _alarm.start();
+
+    // Tombol notifikasi ditangani native receiver dan tidak selalu membuat
+    // Flutter menerima lifecycle resumed (misalnya aplikasi tetap terbuka).
+    // Poll ringan ini memastikan popup aktif ikut ditutup tanpa menunggu user.
+    _stoppedNotificationPoll = Timer.periodic(
+      const Duration(milliseconds: 700),
+      (_) => _handleStoppedNotifications(),
+    );
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _finishedSub?.cancel();
+    _stoppedNotificationPoll?.cancel();
     _alarm.stop();
     super.dispose();
   }
@@ -80,7 +98,37 @@ class _KasirNavigationState extends State<KasirNavigation>
     // Saat aplikasi dibuka lagi (mis. dari notifikasi alarm), periksa
     // rental yang waktunya sudah habis.
     if (state == AppLifecycleState.resumed) {
+      _handleStoppedNotifications();
       _alarm.reload();
+    }
+  }
+
+  // Jika tombol Matikan Alarm ditekan dari notifikasi Android, tutup
+  // juga dialog Flutter yang sebelumnya masih tertinggal di layar.
+  Future<void> _handleStoppedNotifications() async {
+    if (_checkingStoppedNotifications || !mounted) return;
+    _checkingStoppedNotifications = true;
+
+    try {
+      final ids = await _alarmChannel.invokeListMethod<int>(
+        'consumeStoppedAlarmIds',
+      );
+      if (!mounted || ids == null || ids.isEmpty) return;
+
+      _queue.removeWhere((item) => ids.contains(item.id));
+
+      final active = _activePopupItem;
+      final dialogContext = _activePopupContext;
+      if (active != null &&
+          ids.contains(active.id) &&
+          dialogContext != null &&
+          dialogContext.mounted) {
+        Navigator.of(dialogContext).pop();
+      }
+    } catch (error) {
+      debugPrint('Gagal menyinkronkan popup alarm: $error');
+    } finally {
+      _checkingStoppedNotifications = false;
     }
   }
 
@@ -90,12 +138,19 @@ class _KasirNavigationState extends State<KasirNavigation>
     _showingPopup = true;
 
     final item = _queue.removeAt(0);
+    _activePopupItem = item;
 
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => _FinishedDialog(item: item),
+      builder: (dialogContext) {
+        _activePopupContext = dialogContext;
+        return _FinishedDialog(item: item);
+      },
     );
+
+    _activePopupContext = null;
+    _activePopupItem = null;
 
     // Matikan suara alarm setelah popup ditutup.
     await _alarm.stopRinging(item);

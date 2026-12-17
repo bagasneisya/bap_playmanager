@@ -121,10 +121,7 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
       } else {
         await alarm.pause(item);
         if (mounted) {
-          TopAlert.success(
-            context,
-            'Rental ${item.nomorPs} berhasil dijeda.',
-          );
+          TopAlert.success(context, 'Rental ${item.nomorPs} berhasil dijeda.');
         }
       }
     } catch (error) {
@@ -174,7 +171,8 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
                     amount: loadingIncome ? '...' : Fmt.rupiah(todayIncome),
                     accent: const Color(0xFF2F80FF),
                     icon: CupertinoIcons.arrow_up_right,
-                    info: '${loadingIncome ? '-' : todayCount} transaksi'
+                    info:
+                        '${loadingIncome ? '-' : todayCount} transaksi'
                         ' · ${Fmt.dayDate(DateTime.now())}'
                         ' · Ketuk untuk lihat riwayat',
                     onTap: widget.onOpenHistory,
@@ -239,8 +237,12 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
   }
 
   Widget _alarmSection() {
-    final items = alarm.items;
     final now = DateTime.now();
+
+    // Urut dari sisa waktu paling sedikit (paling atas) sampai paling lama.
+    // Rental yang dijeda memakai sisa waktu saat jeda dimulai.
+    final items = [...alarm.items]
+      ..sort((a, b) => a.remaining(now).compareTo(b.remaining(now)));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,12 +262,12 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
             GestureDetector(
               onTap: () async {
                 try {
-                  await alarm.addTestRental(seconds: 20);
+                  await alarm.addTestRental(seconds: 10);
 
                   if (mounted) {
                     TopAlert.success(
                       context,
-                      'Alarm uji berhasil dijadwalkan: berbunyi 20 detik lagi.',
+                      'Alarm uji berhasil dijadwalkan: berbunyi 10 detik lagi.',
                     );
                   }
                 } catch (error) {
@@ -274,26 +276,27 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
                   if (mounted) {
                     TopAlert.error(
                       context,
-                      'Alarm uji gagal dijadwalkan. Periksa izin notifikasi, '
-                      'alarm presisi, dan suara notifikasi pada pengaturan HP.',
+                      'Alarm uji gagal dijadwalkan. $error',
                     );
                   }
                 }
               },
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.14),
+                  color: AppColors.danger.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.6),
+                    color: AppColors.danger.withValues(alpha: 0.7),
                   ),
                 ),
                 child: const Text(
                   'Tes alarm',
                   style: TextStyle(
-                    color: AppColors.cyan,
+                    color: AppColors.danger,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -369,14 +372,14 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
     final Color statusColor = item.paused
         ? AppColors.warning
         : expired
-            ? AppColors.danger
-            : AppColors.success;
+        ? AppColors.danger
+        : AppColors.success;
 
     final String statusText = item.paused
         ? 'Dijeda'
         : expired
-            ? 'Waktu habis'
-            : 'Berjalan';
+        ? 'Waktu habis'
+        : 'Berjalan';
 
     final estimated = item.estimatedEnd(now);
 
@@ -387,9 +390,7 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: statusColor.withValues(alpha: 0.55),
-        ),
+        border: Border.all(color: statusColor.withValues(alpha: 0.55)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -415,8 +416,10 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(18),
@@ -450,9 +453,7 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(
-                child: _timeInfo('Mulai', Fmt.clockWib(item.mulai)),
-              ),
+              Expanded(child: _timeInfo('Mulai', Fmt.clockWib(item.mulai))),
               Expanded(
                 child: _timeInfo(
                   item.paused ? 'Estimasi selesai' : 'Selesai',
@@ -485,8 +486,10 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
                         : const Icon(CupertinoIcons.play_fill, size: 16),
                     label: const Text(
                       'Lanjutkan',
-                      style:
-                          TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   )
                 : OutlinedButton.icon(
@@ -496,8 +499,10 @@ class _DashboardKasirScreenState extends State<DashboardKasirScreen> {
                         : const Icon(CupertinoIcons.pause_fill, size: 16),
                     label: const Text(
                       'Jeda',
-                      style:
-                          TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.warning,

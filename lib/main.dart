@@ -8,8 +8,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
+import 'screens/change_password_screen.dart';
 import 'services/alarm_services.dart';
+import 'services/app_navigation.dart';
 import 'services/supabase_config.dart';
+import 'services/supabase_services.dart';
 import 'theme/app_theme.dart';
 
 // =========================================================
@@ -128,12 +131,24 @@ Future<void> main() async {
         // -------------------------------------------------
 
         if (data.event == AuthChangeEvent.passwordRecovery) {
-          // Jangan membuka halaman reset secara otomatis.
-          // Halaman OTP sudah dikelola oleh ForgotPasswordScreen
-          // dan ResetPasswordScreen.
           debugPrint(
             'Sesi pemulihan password berhasil dibuat.',
           );
+
+          // Verifikasi OTP manual di layar aplikasi ditangani oleh
+          // ResetPasswordScreen atau AccountSecuritySections. Link recovery
+          // dari email harus membuka layar Buat Password Baru.
+          if (SupabaseService.isManualRecoveryVerificationInProgress) {
+            // OTP yang diverifikasi langsung di layar aplikasi sudah
+            // memiliki navigasi sendiri. Konsumsi event agar tidak membuka
+            // ChangePasswordScreen kedua kali.
+            SupabaseService.consumeManualRecoveryEvent();
+          } else {
+            // Link recovery dari email membuka layar password baru.
+            AppNavigation.openPasswordRecovery(
+              (_) => const ChangePasswordScreen(),
+            );
+          }
 
           return;
         }
@@ -202,6 +217,7 @@ class _BAPPlayManagerAppState extends State<BAPPlayManagerApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: AppNavigation.navigatorKey,
       title: 'BAP PlayManager',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,

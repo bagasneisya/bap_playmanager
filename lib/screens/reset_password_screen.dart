@@ -189,39 +189,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     }
   }
 
-  // Mengatur tampilan kolom input OTP.
-  InputDecoration _otpDecoration() {
-    return InputDecoration(
-      hintText: '00000000',
-      hintStyle: const TextStyle(
-        color: AppColors.muted,
-        fontSize: 20,
-        letterSpacing: 5,
-        fontWeight: FontWeight.w600,
-      ),
-      filled: true,
-      fillColor: AppColors.surfaceLight,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 20,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(
-          color: AppColors.border,
-        ),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(
-          color: AppColors.primary,
-          width: 1.6,
-        ),
-      ),
-      counterText: '',
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -366,28 +333,12 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
                               const SizedBox(height: 14),
 
-                              // Input hanya menerima angka, maksimal 8 digit.
-                              TextField(
+                              // Satu angka satu kotak (8 digit).
+                              _OtpBoxes(
                                 controller: otpController,
+                                length: 8,
                                 enabled: !isLoading,
-                                keyboardType: TextInputType.number,
-                                textInputAction: TextInputAction.done,
-                                maxLength: 8,
-                                inputFormatters: [
-                                  FilteringTextInputFormatter.digitsOnly,
-                                  LengthLimitingTextInputFormatter(
-                                    8,
-                                  ),
-                                ],
-                                onSubmitted: (_) => _verifyOtp(),
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: AppColors.text,
-                                  fontSize: 23,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 5,
-                                ),
-                                decoration: _otpDecoration(),
+                                onSubmitted: _verifyOtp,
                               ),
 
                               const SizedBox(height: 4),
@@ -515,6 +466,145 @@ strokeWidth: 2,
           },
         ),
       ),
+    );
+  }
+}
+
+/// Kolom OTP: satu angka per kotak. Di belakangnya ada kolom teks
+/// transparan yang menerima ketikan (termasuk tempel kode dari keyboard).
+class _OtpBoxes extends StatefulWidget {
+  final TextEditingController controller;
+  final int length;
+  final bool enabled;
+  final VoidCallback? onSubmitted;
+
+  const _OtpBoxes({
+    required this.controller,
+    required this.length,
+    required this.enabled,
+    this.onSubmitted,
+  });
+
+  @override
+  State<_OtpBoxes> createState() => _OtpBoxesState();
+}
+
+class _OtpBoxesState extends State<_OtpBoxes> {
+  final FocusNode focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_refresh);
+    focusNode.addListener(_refresh);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_refresh);
+    focusNode.removeListener(_refresh);
+    focusNode.dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = widget.controller.text;
+    final focused = focusNode.hasFocus;
+
+    // Kotak aktif = posisi angka berikutnya (atau kotak terakhir jika penuh).
+    final activeIndex =
+        text.length >= widget.length ? widget.length - 1 : text.length;
+
+    const gap = 6.0;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final boxWidth =
+            (constraints.maxWidth - gap * (widget.length - 1)) / widget.length;
+
+        return SizedBox(
+          height: 54,
+          child: Stack(
+            children: [
+              IgnorePointer(
+                child: Row(
+                  children: List.generate(widget.length, (index) {
+                    final hasDigit = index < text.length;
+                    final active = focused && index == activeIndex;
+
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        right: index == widget.length - 1 ? 0 : gap,
+                      ),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 140),
+                        width: boxWidth,
+                        height: 54,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceLight,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: active
+                                ? AppColors.cyan
+                                : hasDigit
+                                    ? AppColors.primary.withValues(alpha: 0.7)
+                                    : AppColors.border,
+                            width: active ? 2 : 1,
+                          ),
+                        ),
+                        child: Text(
+                          hasDigit ? text[index] : '',
+                          style: const TextStyle(
+                            color: AppColors.text,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+
+              // Kolom input transparan yang menutupi semua kotak.
+              Positioned.fill(
+                child: TextField(
+                  controller: widget.controller,
+                  focusNode: focusNode,
+                  enabled: widget.enabled,
+                  autofocus: true,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(widget.length),
+                  ],
+                  onSubmitted: (_) => widget.onSubmitted?.call(),
+                  enableInteractiveSelection: false,
+                  showCursor: false,
+                  cursorColor: Colors.transparent,
+                  style: const TextStyle(color: Colors.transparent),
+                  decoration: const InputDecoration(
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    counterText: '',
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

@@ -30,9 +30,7 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
 
     return TextEditingValue(
       text: formatted,
-      selection: TextSelection.collapsed(
-        offset: formatted.length,
-      ),
+      selection: TextSelection.collapsed(offset: formatted.length),
     );
   }
 
@@ -78,17 +76,35 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
   int get pausedCount => units.where((u) => u['status'] == 'Dijeda').length;
 
+  // Mengurutkan nomor unit secara numerik.
+  int _unitNumberValue(dynamic value) {
+    final match = RegExp(r'\d+').firstMatch(value?.toString() ?? '');
+    return int.tryParse(match?.group(0) ?? '') ?? 1 << 30;
+  }
+
+  int _compareUnits(Map<String, dynamic> a, Map<String, dynamic> b) {
+    final numberCompare = _unitNumberValue(a['nomor'])
+        .compareTo(_unitNumberValue(b['nomor']));
+
+    if (numberCompare != 0) return numberCompare;
+
+    return (a['nomor'] ?? '').toString().compareTo(
+      (b['nomor'] ?? '').toString(),
+    );
+  }
+
   List<Map<String, dynamic>> get filteredUnits {
     final q = searchQuery.trim().toLowerCase();
 
-    if (q.isEmpty) {
-      return units;
-    }
+    final result = units.where((u) {
+      if (q.isEmpty) return true;
 
-    return units.where((u) {
       return (u['nomor'] ?? '').toString().toLowerCase().contains(q) ||
           (u['jenis'] ?? '').toString().toLowerCase().contains(q);
     }).toList();
+
+    result.sort(_compareUnits);
+    return result;
   }
 
   @override
@@ -103,7 +119,12 @@ class _DataPsScreenState extends State<DataPsScreen> {
     super.dispose();
   }
 
-  Future<void> loadData() async {
+  String _normalizeType(dynamic value) {
+    return (value ?? '').toString().trim().toUpperCase();
+  }
+
+  // Memuat unit dan tarif dari Supabase.
+  Future<void> loadData({bool cleanupOrphanTariffs = true}) async {
     if (mounted) {
       setState(() => isLoading = true);
     }
@@ -113,17 +134,47 @@ class _DataPsScreenState extends State<DataPsScreen> {
         supabase.from('ps').select('id, nomor, jenis, status').order('nomor'),
         supabase
             .from('tarif_sewa')
-            .select(
-              'id, jenis_ps, jenis_sewa, durasi_jam, harga, bonus_menit',
-            )
+            .select('id, jenis_ps, jenis_sewa, durasi_jam, harga, bonus_menit')
             .order('durasi_jam'),
       ]);
 
       if (!mounted) return;
 
+      final loadedUnits = List<Map<String, dynamic>>.from(results[0]);
+      loadedUnits.sort(_compareUnits);
+
+      final loadedTariffs = List<Map<String, dynamic>>.from(results[1]);
+
+      // Menghapus tarif yang tidak lagi memiliki unit dengan tipe yang sama.
+      if (cleanupOrphanTariffs) {
+        final activeTypes = loadedUnits
+            .map((unit) => _normalizeType(unit['jenis']))
+            .where((type) => type.isNotEmpty)
+            .toSet();
+
+        final orphanTypes = loadedTariffs
+            .map((tariff) => (tariff['jenis_ps'] ?? '').toString())
+            .where(
+              (type) =>
+                  type.trim().isNotEmpty &&
+                  !activeTypes.contains(_normalizeType(type)),
+            )
+            .toSet();
+
+        for (final orphanType in orphanTypes) {
+          await supabase.from('tarif_sewa').delete().eq('jenis_ps', orphanType);
+        }
+
+        loadedTariffs.removeWhere(
+          (tariff) => !activeTypes.contains(_normalizeType(tariff['jenis_ps'])),
+        );
+      }
+
+      if (!mounted) return;
+
       setState(() {
-        units = List<Map<String, dynamic>>.from(results[0]);
-        tariffs = List<Map<String, dynamic>>.from(results[1]);
+        units = loadedUnits;
+        tariffs = loadedTariffs;
         isLoading = false;
       });
     } catch (e) {
@@ -136,19 +187,14 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
   void message(String text) {
     if (!mounted) return;
-
     TopAlert.auto(context, text);
   }
 
   int number(dynamic value) {
-    if (value is num) {
-      return value.toInt();
-    }
-
+    if (value is num) return value.toInt();
     return int.tryParse(value?.toString() ?? '') ?? 0;
   }
 
-  // Mengubah teks harga seperti 25.000 menjadi angka 25000.
   int parsePrice(String value) {
     final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
     return int.tryParse(digits) ?? 0;
@@ -162,10 +208,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
       out.write(raw[i]);
 
       final remaining = raw.length - i - 1;
-
-      if (remaining > 0 && remaining % 3 == 0) {
-        out.write('.');
-      }
+      if (remaining > 0 && remaining % 3 == 0) out.write('.');
     }
 
     return 'Rp${out.toString()}';
@@ -185,23 +228,146 @@ class _DataPsScreenState extends State<DataPsScreen> {
     }
   }
 
+  // Tarif diurutkan berdasarkan durasi jam terkecil.
   List<Map<String, dynamic>> tariffsFor(String type) {
-    return tariffs.where((t) => t['jenis_ps'] == type).toList()
+    return tariffs
+        .where((t) => _normalizeType(t['jenis_ps']) == _normalizeType(type))
+        .toList()
       ..sort((a, b) {
-        final kindCompare = (a['jenis_sewa'] ?? '')
-            .toString()
-            .compareTo((b['jenis_sewa'] ?? '').toString());
+        final durationCompare = number(a['durasi_jam'])
+            .compareTo(number(b['durasi_jam']));
 
-        if (kindCompare != 0) return kindCompare;
+        if (durationCompare != 0) return durationCompare;
 
-        return number(a['durasi_jam']).compareTo(
-          number(b['durasi_jam']),
+        return (a['jenis_sewa'] ?? '').toString().compareTo(
+          (b['jenis_sewa'] ?? '').toString(),
         );
       });
   }
 
+  bool _hasValidTariffForType(String type) {
+    final normalizedType = _normalizeType(type);
+    if (normalizedType.isEmpty) return false;
+
+    return tariffs.any((tariff) {
+      return _normalizeType(tariff['jenis_ps']) == normalizedType &&
+          number(tariff['durasi_jam']) > 0 &&
+          number(tariff['harga']) > 0;
+    });
+  }
+
+  // Popup konfirmasi hapus unit dengan desain seragam.
+  Future<bool> _confirmDeleteUnit(String unitName) async {
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return IosAlertDialog(
+          backgroundColor: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+          contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          title: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: AppColors.danger.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: const Icon(
+                  CupertinoIcons.trash,
+                  color: AppColors.danger,
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Hapus Unit PS?',
+                  style: TextStyle(
+                    color: AppColors.text,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Unit $unitName akan dihapus dari data PlayStation. '
+            'Tindakan ini tidak dapat dibatalkan.',
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 12,
+              height: 1.5,
+            ),
+          ),
+          actions: [
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 44,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.text,
+                        backgroundColor: AppColors.surface,
+                        side: const BorderSide(color: AppColors.border),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      child: const Text(
+                        'Batal',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => Navigator.pop(dialogContext, true),
+                    icon: const Icon(CupertinoIcons.trash, size: 15),
+                    label: const Text('Hapus'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.danger,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+
+    return result == true;
+  }
+
   Future<void> openUnitForm({Map<String, dynamic>? unit}) async {
     final editing = unit != null;
+
+    final originalName = (unit?['nomor'] ?? '').toString().trim().toUpperCase();
+    final originalType = _normalizeType(unit?['jenis']);
 
     final nameController = TextEditingController(
       text: unit?['nomor']?.toString() ?? '',
@@ -230,12 +396,8 @@ class _DataPsScreenState extends State<DataPsScreen> {
               ),
               decoration: const BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(18),
-                ),
-                border: Border(
-                  top: BorderSide(color: AppColors.border),
-                ),
+                borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+                border: Border(top: BorderSide(color: AppColors.border)),
               ),
               child: Column(
                 children: [
@@ -261,9 +423,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                             ),
                           ],
                         ),
-
                         const SizedBox(height: 4),
-
                         const Text(
                           'Siapkan unit baru beserta paket sewanya.',
                           style: TextStyle(
@@ -271,14 +431,9 @@ class _DataPsScreenState extends State<DataPsScreen> {
                             fontSize: 11,
                           ),
                         ),
-
                         const SizedBox(height: 16),
-
-
                         _label('Nama unit'),
-
                         const SizedBox(height: 7),
-
                         TextField(
                           controller: nameController,
                           textCapitalization: TextCapitalization.characters,
@@ -286,17 +441,11 @@ class _DataPsScreenState extends State<DataPsScreen> {
                             color: AppColors.text,
                             fontSize: 12,
                           ),
-                          decoration: _decoration(
-                            hint: 'Contoh: PS 07',
-                          ),
+                          decoration: _decoration(hint: 'Contoh: PS 07'),
                         ),
-
                         const SizedBox(height: 14),
-
                         _label('Tipe PlayStation'),
-
                         const SizedBox(height: 7),
-
                         TextField(
                           controller: typeController,
                           textCapitalization: TextCapitalization.characters,
@@ -307,14 +456,9 @@ class _DataPsScreenState extends State<DataPsScreen> {
                           decoration: _decoration(
                             hint: 'Contoh: PS3 Slim, PS4 Pro, PS5',
                           ),
-                          onChanged: (_) {
-                            setSheetState(() {
-                            });
-                          },
+                          onChanged: (_) => setSheetState(() {}),
                         ),
-
                         const SizedBox(height: 20),
-
                         const Text(
                           'Tarif berdasarkan tipe PS',
                           style: TextStyle(
@@ -323,29 +467,24 @@ class _DataPsScreenState extends State<DataPsScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-
-                        const SizedBox(height: 6),
-
-                        const Text(
-                          'Pilih jam lalu isi harganya. Tidak harus semua jam diisi, paket yang belum diisi tidak akan ditampilkan ke kasir. Semua unit dengan tipe yang sama memakai tarif yang sama.',
-                          style: TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 10,
-                            height: 1.4,
+                        if (!editing) ...[
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Pilih jam lalu isi harganya. Tidak harus semua jam diisi, paket yang belum diisi tidak akan ditampilkan ke kasir. Semua unit dengan tipe yang sama memakai tarif yang sama.',
+                            style: TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 10,
+                              height: 1.4,
+                            ),
                           ),
-                        ),
-
+                        ],
                         const SizedBox(height: 12),
-
                         _tariffEditorPreview(
                           typeController.text.trim().toUpperCase(),
                           sheetContext,
                           () => setSheetState(() {}),
                         ),
-
                         const SizedBox(height: 12),
-
-                        // Hanya tombol Tambah Jam.
                         SizedBox(
                           width: double.infinity,
                           height: 44,
@@ -353,23 +492,21 @@ class _DataPsScreenState extends State<DataPsScreen> {
                             onPressed: typeController.text.trim().isEmpty
                                 ? null
                                 : () => _openTariffEditor(
-                                      jenisPs: typeController.text
-                                          .trim()
-                                          .toUpperCase(),
-                                      initialJenisSewa: 'Di Tempat',
-                                      onChanged: () async {
-                                        await loadData();
+                                    jenisPs: typeController.text
+                                        .trim()
+                                        .toUpperCase(),
+                                    initialJenisSewa: 'Di Tempat',
+                                    onChanged: () async {
+                                      await loadData(
+                                        cleanupOrphanTariffs: false,
+                                      );
 
-                                        if (sheetContext.mounted) {
-                                          setSheetState(() {
-                                          });
-                                        }
-                                      },
-                                    ),
-                            icon: const Icon(
-                              CupertinoIcons.add,
-                              size: 18,
-                            ),
+                                      if (sheetContext.mounted) {
+                                        setSheetState(() {});
+                                      }
+                                    },
+                                  ),
+                            icon: const Icon(CupertinoIcons.add, size: 18),
                             label: const Text(
                               'Tambah Jam',
                               style: TextStyle(
@@ -380,9 +517,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.text,
                               backgroundColor: AppColors.surfaceLight,
-                              side: const BorderSide(
-                                color: AppColors.border,
-                              ),
+                              side: const BorderSide(color: AppColors.border),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(18),
                               ),
@@ -392,8 +527,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
                       ],
                     ),
                   ),
-
-                  // Tombol bawah dirapikan.
+                  // Tombol bawah: Hapus di kiri, Simpan di kanan.
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
                     child: Row(
@@ -406,56 +540,18 @@ class _DataPsScreenState extends State<DataPsScreen> {
                               onPressed: saving
                                   ? null
                                   : () async {
-                                      final confirmed = await showDialog<bool>(
-                                        context: sheetContext,
-                                        builder: (dialogContext) => IosAlertDialog(
-                                          backgroundColor: AppColors.surface,
-                                          title: const Text(
-                                            'Hapus Unit?',
-                                            style: TextStyle(
-                                              color: AppColors.text,
-                                            ),
-                                          ),
-                                          content: Text(
-                                            'Yakin ingin menghapus ${unit['nomor']}?',
-                                            style: const TextStyle(
-                                              color: AppColors.muted,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () => Navigator.pop(
-                                                dialogContext,
-                                                false,
-                                              ),
-                                              child: const Text('Batal'),
-                                            ),
-                                            TextButton(
-                                              onPressed: () => Navigator.pop(
-                                                dialogContext,
-                                                true,
-                                              ),
-                                              child: const Text(
-                                                'Hapus',
-                                                style: TextStyle(
-                                                  color: AppColors.danger,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
+                                      final confirmed =
+                                          await _confirmDeleteUnit(
+                                            unit['nomor'].toString(),
+                                          );
 
                                       if (!mounted ||
                                           !sheetContext.mounted ||
-                                          confirmed != true) {
+                                          !confirmed) {
                                         return;
                                       }
 
-                                      setSheetState(() {
-                                        saving = true;
-                                      });
+                                      setSheetState(() => saving = true);
 
                                       try {
                                         await supabase
@@ -467,42 +563,35 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                           return;
                                         }
 
-                                        Navigator.pop(
-                                          sheetContext,
-                                          'deleted',
-                                        );
+                                        Navigator.pop(sheetContext, 'deleted');
                                       } on PostgrestException catch (e) {
                                         if (!sheetContext.mounted) return;
-
-                                        setSheetState(() {
-                                          saving = false;
-                                          TopAlert.error(this.context, 'Unit tidak dapat dihapus: ${e.message}');
-                                        });
+                                        setSheetState(() => saving = false);
+                                        TopAlert.error(
+                                          this.context,
+                                          'Unit tidak dapat dihapus: ${e.message}',
+                                        );
                                       } catch (e) {
                                         if (!sheetContext.mounted) return;
-
-                                        setSheetState(() {
-                                          saving = false;
-                                          TopAlert.error(this.context, 'Gagal menghapus unit: $e');
-                                        });
+                                        setSheetState(() => saving = false);
+                                        TopAlert.error(
+                                          this.context,
+                                          'Gagal menghapus unit: $e',
+                                        );
                                       }
                                     },
-                              icon: const Icon(
-                                CupertinoIcons.trash,
-                                size: 15,
-                              ),
+                              icon: const Icon(CupertinoIcons.trash, size: 15),
                               label: const Text(
                                 'Hapus',
                                 style: TextStyle(fontSize: 11),
                               ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: AppColors.danger,
-                                backgroundColor:
-                                    AppColors.danger.withValues(alpha: .10),
+                                backgroundColor: AppColors.danger.withValues(
+                                  alpha: .10,
+                                ),
                                 side: BorderSide(
-                                  color: AppColors.danger.withValues(
-                                    alpha: .3,
-                                  ),
+                                  color: AppColors.danger.withValues(alpha: .3),
                                 ),
                                 padding: EdgeInsets.zero,
                                 shape: RoundedRectangleBorder(
@@ -529,16 +618,38 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                           .toUpperCase();
 
                                       if (name.isEmpty) {
-                                        setSheetState(() {
-                                          TopAlert.error(this.context, 'Nama unit wajib diisi.');
-                                        });
+                                        TopAlert.error(
+                                          this.context,
+                                          'Nama unit wajib diisi.',
+                                        );
                                         return;
                                       }
 
                                       if (type.isEmpty) {
-                                        setSheetState(() {
-                                          TopAlert.error(this.context, 'Tipe PlayStation wajib diisi.');
-                                        });
+                                        TopAlert.error(
+                                          this.context,
+                                          'Tipe PlayStation wajib diisi.',
+                                        );
+                                        return;
+                                      }
+
+                                      // Jika tidak ada perubahan, jangan update.
+                                      if (editing &&
+                                          name == originalName &&
+                                          _normalizeType(type) ==
+                                              originalType) {
+                                        Navigator.pop(
+                                          sheetContext,
+                                          'unchanged',
+                                        );
+                                        return;
+                                      }
+
+                                      if (!_hasValidTariffForType(type)) {
+                                        TopAlert.error(
+                                          this.context,
+                                          'Tambahkan minimal satu paket tarif yang memiliki durasi jam dan harga sebelum menyimpan unit PS.',
+                                        );
                                         return;
                                       }
 
@@ -546,28 +657,31 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                         (u) =>
                                             (u['nomor'] ?? '')
                                                     .toString()
+                                                    .trim()
                                                     .toUpperCase() ==
                                                 name &&
                                             (!editing || u['id'] != unit['id']),
                                       );
 
                                       if (duplicate) {
-                                        setSheetState(() {
-                                          TopAlert.error(this.context, 'Nama unit sudah digunakan.');
-                                        });
+                                        TopAlert.error(
+                                          this.context,
+                                          'Nama unit sudah digunakan.',
+                                        );
                                         return;
                                       }
 
-                                      setSheetState(() {
-                                        saving = true;
-                                      });
+                                      setSheetState(() => saving = true);
 
                                       try {
                                         if (editing) {
-                                          await supabase.from('ps').update({
-                                            'nomor': name,
-                                            'jenis': type,
-                                          }).eq('id', unit['id']);
+                                          await supabase
+                                              .from('ps')
+                                              .update({
+                                                'nomor': name,
+                                                'jenis': type,
+                                              })
+                                              .eq('id', unit['id']);
                                         } else {
                                           await supabase.from('ps').insert({
                                             'nomor': name,
@@ -580,33 +694,30 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                           return;
                                         }
 
-                                        Navigator.pop(
-                                          sheetContext,
-                                          'saved',
-                                        );
+                                        Navigator.pop(sheetContext, 'saved');
                                       } on PostgrestException catch (e) {
                                         if (!sheetContext.mounted) return;
-
-                                        setSheetState(() {
-                                          saving = false;
-                                          TopAlert.error(this.context, 'Gagal menyimpan unit: ${e.message}');
-                                        });
+                                        setSheetState(() => saving = false);
+                                        TopAlert.error(
+                                          this.context,
+                                          'Gagal menyimpan unit: ${e.message}',
+                                        );
                                       } catch (e) {
                                         if (!sheetContext.mounted) return;
-
-                                        setSheetState(() {
-                                          saving = false;
-                                          TopAlert.error(this.context, 'Terjadi kesalahan: $e');
-                                        });
+                                        setSheetState(() => saving = false);
+                                        TopAlert.error(
+                                          this.context,
+                                          'Terjadi kesalahan: $e',
+                                        );
                                       }
                                     },
                               icon: const Icon(
                                 CupertinoIcons.check_mark,
                                 size: 17,
                               ),
-                              label: Text(
-                                editing ? 'Simpan Perubahan' : 'Simpan Unit',
-                                style: const TextStyle(
+                              label: const Text(
+                                'Simpan',
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -615,6 +726,10 @@ class _DataPsScreenState extends State<DataPsScreen> {
                                 backgroundColor: AppColors.primary,
                                 foregroundColor: Colors.white,
                                 elevation: 0,
+                                side: const BorderSide(
+                                  color: AppColors.cyan,
+                                  width: 1.1,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(18),
                                 ),
@@ -636,20 +751,20 @@ class _DataPsScreenState extends State<DataPsScreen> {
     nameController.dispose();
     typeController.dispose();
 
-    if (result != null && mounted) {
-      await loadData();
+    if (result == null || result == 'unchanged' || !mounted) return;
 
-      if (!mounted) return;
+    await loadData();
 
-      if (result == 'deleted') {
-        message('Unit berhasil dihapus.');
-      } else {
-        message(
-          editing
-              ? 'Data unit berhasil diperbarui.'
-              : 'Unit PS berhasil ditambahkan.',
-        );
-      }
+    if (!mounted) return;
+
+    if (result == 'deleted') {
+      message('Unit berhasil dihapus.');
+    } else if (result == 'saved') {
+      message(
+        editing
+            ? 'Data unit berhasil diperbarui.'
+            : 'Unit PS berhasil ditambahkan.',
+      );
     }
   }
 
@@ -670,10 +785,7 @@ class _DataPsScreenState extends State<DataPsScreen> {
         ),
         child: const Text(
           'Belum ada tarif untuk tipe ini. Tekan Tambah Jam untuk memilih jam dan mengisi harganya.',
-          style: TextStyle(
-            color: AppColors.muted,
-            fontSize: 11,
-          ),
+          style: TextStyle(color: AppColors.muted, fontSize: 11),
         ),
       );
     }
@@ -683,29 +795,19 @@ class _DataPsScreenState extends State<DataPsScreen> {
         return Padding(
           padding: const EdgeInsets.only(bottom: 6),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Expanded(
-                flex: 2,
-                child: _miniValue(
-                  '${t['jenis_sewa']} • ${t['durasi_jam']} jam',
-                ),
-              ),
+              Expanded(flex: 2, child: _miniTariffDescription(t)),
               const SizedBox(width: 7),
-              Expanded(
-                flex: 2,
-                child: _miniValue(rupiah(t['harga'])),
-              ),
+              Expanded(flex: 2, child: _miniValue(rupiah(t['harga']))),
               _iconButton(
                 CupertinoIcons.pencil,
                 () => _openTariffEditor(
                   jenisPs: type,
                   tarif: t,
                   onChanged: () async {
-                    await loadData();
-
-                    if (sheetContext.mounted) {
-                      refreshSheet();
-                    }
+                    await loadData(cleanupOrphanTariffs: false);
+                    if (sheetContext.mounted) refreshSheet();
                   },
                 ),
               ),
@@ -716,9 +818,67 @@ class _DataPsScreenState extends State<DataPsScreen> {
     );
   }
 
-  // Pilihan jam yang tersedia, tidak perlu diketik manual.
   static const List<int> _hoursInPlace = [1, 2, 3, 4, 5];
   static const List<int> _hoursTakeHome = [6, 12, 24];
+
+  // Membuat satu tombol pilihan jam.
+  // Teks jam dan status ditempatkan tepat di tengah tombol.
+  Widget _hourOption({
+    required int hour,
+    required bool selected,
+    required bool alreadySet,
+    required VoidCallback? onTap,
+  }) {
+    return SizedBox(
+      width: 78,
+      height: 64,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : AppColors.background,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: selected ? AppColors.primary : AppColors.border,
+            ),
+          ),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  '$hour jam',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: selected ? Colors.white : AppColors.text,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  alreadySet ? 'Terisi' : 'Kosong',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: selected
+                        ? Colors.white70
+                        : alreadySet
+                        ? AppColors.success
+                        : AppColors.muted,
+                    fontSize: 9,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _openTariffEditor({
     required String jenisPs,
@@ -735,7 +895,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
     );
 
     final bonus = TextEditingController(
-      // Dikosongkan saat 0 agar langsung mengetik jumlah menit.
       text: editing && (tarif['bonus_menit'] ?? 0) != 0
           ? '${tarif['bonus_menit']}'
           : '',
@@ -749,12 +908,11 @@ class _DataPsScreenState extends State<DataPsScreen> {
 
     bool saving = false;
 
-    // Mencari paket lain dengan tipe, jenis sewa, dan jam yang sama.
     Map<String, dynamic>? existingFor(String type, int? hour) {
       if (hour == null) return null;
 
       for (final item in tariffs) {
-        if (item['jenis_ps'] == type &&
+        if (_normalizeType(item['jenis_ps']) == _normalizeType(type) &&
             item['jenis_sewa'] == jenisSewa &&
             number(item['durasi_jam']) == hour &&
             (!editing || item['id'] != tarif['id'])) {
@@ -770,64 +928,60 @@ class _DataPsScreenState extends State<DataPsScreen> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
           final type = typeController.text.trim().toUpperCase();
-          final hours =
-              jenisSewa == 'Di Tempat' ? _hoursInPlace : _hoursTakeHome;
+
+          final hours = jenisSewa == 'Di Tempat'
+              ? _hoursInPlace
+              : _hoursTakeHome;
+
           final existingSelected = existingFor(type, selectedHour);
 
           Future<void> save() async {
             final d = selectedHour;
             final h = parsePrice(price.text);
+
             final b = jenisSewa == 'Di Tempat'
                 ? (bonus.text.trim().isEmpty
-                    ? 0
-                    : int.tryParse(bonus.text.trim()))
+                      ? 0
+                      : int.tryParse(bonus.text.trim()))
                 : 0;
 
             if (type.isEmpty) {
-              setDialogState(() {
-                TopAlert.error(this.context, 'Tipe PlayStation tidak boleh kosong.');
-              });
+              TopAlert.error(
+                this.context,
+                'Tipe PlayStation tidak boleh kosong.',
+              );
               return;
             }
 
             if (d == null) {
-              setDialogState(() {
-                TopAlert.error(this.context, 'Pilih jam terlebih dahulu.');
-              });
+              TopAlert.error(this.context, 'Pilih jam terlebih dahulu.');
               return;
             }
 
             if (price.text.trim().isEmpty) {
-              setDialogState(() {
-                TopAlert.error(this.context, 'Harga paket wajib diisi.');
-              });
+              TopAlert.error(this.context, 'Harga paket wajib diisi.');
               return;
             }
 
             if (h <= 0) {
-              setDialogState(() {
-                TopAlert.error(this.context, 'Harga paket harus lebih dari 0.');
-              });
+              TopAlert.error(this.context, 'Harga paket harus lebih dari 0.');
               return;
             }
 
             if (b == null || b < 0) {
-              setDialogState(() {
-                TopAlert.error(this.context, 'Isi bonus menit dengan benar.');
-              });
+              TopAlert.error(this.context, 'Isi bonus menit dengan benar.');
               return;
             }
 
             if (editing && existingSelected != null) {
-              setDialogState(() {
-                TopAlert.error(this.context, 'Paket $d jam sudah ada. Pilih jam lain atau edit paket yang sudah ada.');
-              });
+              TopAlert.error(
+                this.context,
+                'Paket $d jam sudah ada. Pilih jam lain atau edit paket yang sudah ada.',
+              );
               return;
             }
 
-            setDialogState(() {
-              saving = true;
-            });
+            setDialogState(() => saving = true);
 
             try {
               final data = <String, dynamic>{
@@ -845,7 +999,6 @@ class _DataPsScreenState extends State<DataPsScreen> {
                     .update(data)
                     .eq('id', tarif['id']);
               } else if (existingSelected != null) {
-                // Jam sudah ada: perbarui harganya, bukan membuat dobel.
                 await supabase
                     .from('tarif_sewa')
                     .update(data)
@@ -860,30 +1013,26 @@ class _DataPsScreenState extends State<DataPsScreen> {
             } on PostgrestException catch (e) {
               if (!dialogContext.mounted) return;
 
-              setDialogState(() {
-                saving = false;
-                TopAlert.error(this.context, 'Gagal menyimpan paket: ${e.message}');
-              });
+              setDialogState(() => saving = false);
+
+              TopAlert.error(
+                this.context,
+                'Gagal menyimpan paket: ${e.message}',
+              );
             } catch (e) {
               if (!dialogContext.mounted) return;
 
-              setDialogState(() {
-                saving = false;
-                TopAlert.error(this.context, 'Terjadi kesalahan: $e');
-              });
+              setDialogState(() => saving = false);
+
+              TopAlert.error(this.context, 'Terjadi kesalahan: $e');
             }
           }
 
           Future<void> deletePackage() async {
-            setDialogState(() {
-              saving = true;
-            });
+            setDialogState(() => saving = true);
 
             try {
-              await supabase
-                  .from('tarif_sewa')
-                  .delete()
-                  .eq('id', tarif!['id']);
+              await supabase.from('tarif_sewa').delete().eq('id', tarif!['id']);
 
               if (dialogContext.mounted) {
                 Navigator.pop(dialogContext, true);
@@ -891,22 +1040,56 @@ class _DataPsScreenState extends State<DataPsScreen> {
             } on PostgrestException catch (e) {
               if (!dialogContext.mounted) return;
 
-              setDialogState(() {
-                saving = false;
-                TopAlert.error(this.context, 'Gagal menghapus paket: ${e.message}');
-              });
+              setDialogState(() => saving = false);
+
+              TopAlert.error(
+                this.context,
+                'Gagal menghapus paket: ${e.message}',
+              );
             } catch (e) {
               if (!dialogContext.mounted) return;
 
-              setDialogState(() {
-                saving = false;
-                TopAlert.error(this.context, 'Gagal menghapus paket: $e');
-              });
+              setDialogState(() => saving = false);
+
+              TopAlert.error(this.context, 'Gagal menghapus paket: $e');
             }
           }
 
           return IosAlertDialog(
-            title: Text(editing ? 'Edit Paket Tarif' : 'Tambah Paket Tarif'),
+            // Popup edit memiliki judul dan tombol X.
+            // Popup tambah tetap tanpa judul.
+            title: editing
+                ? Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Edit Paket Tarif',
+                          style: TextStyle(
+                            color: AppColors.text,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: saving
+                            ? null
+                            : () => Navigator.pop(dialogContext, false),
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 34,
+                          height: 34,
+                        ),
+                        padding: EdgeInsets.zero,
+                        icon: const Icon(
+                          CupertinoIcons.xmark,
+                          color: AppColors.muted,
+                          size: 18,
+                        ),
+                      ),
+                    ],
+                  )
+                : null,
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -914,13 +1097,8 @@ class _DataPsScreenState extends State<DataPsScreen> {
                 TextField(
                   controller: typeController,
                   readOnly: true,
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 12,
-                  ),
-                  decoration: _decoration(
-                    label: 'Tipe PlayStation',
-                  ),
+                  style: const TextStyle(color: AppColors.text, fontSize: 12),
+                  decoration: _decoration(label: 'Tipe PlayStation'),
                 ),
                 const SizedBox(height: 14),
                 _label('Jenis sewa'),
@@ -934,6 +1112,8 @@ class _DataPsScreenState extends State<DataPsScreen> {
                     setDialogState(() {
                       jenisSewa = value;
                       selectedHour = null;
+                      price.clear();
+                      bonus.clear();
                     });
                   },
                 ),
@@ -944,79 +1124,61 @@ class _DataPsScreenState extends State<DataPsScreen> {
                       : 'Pilih jam (6, 12, atau 24 jam)',
                 ),
                 const SizedBox(height: 8),
+
+                // Tombol pilihan jam diletakkan di tengah dialog.
+                // Tinggi tombol tetap dan isinya berada di tengah agar
+                // tidak menyisakan ruang kosong di bawah tulisan.
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  runAlignment: WrapAlignment.center,
                   children: hours.map((hour) {
                     final isSelected = selectedHour == hour;
-                    final alreadySet = existingFor(type, hour) != null ||
+                    final existing = existingFor(type, hour);
+
+                    final alreadySet =
+                        existing != null ||
                         (editing &&
                             jenisSewa == tarif['jenis_sewa'] &&
                             number(tarif['durasi_jam']) == hour);
 
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
+                    return _hourOption(
+                      hour: hour,
+                      selected: isSelected,
+                      alreadySet: alreadySet,
                       onTap: saving
                           ? null
                           : () {
-                              final existing = existingFor(type, hour);
-
                               setDialogState(() {
                                 selectedHour = hour;
 
-                                // Jam yang sudah punya harga ditampilkan
-                                // agar bisa langsung diperbarui.
+                                // Jika paket sudah terisi, ambil harga dan bonusnya.
                                 if (existing != null && !editing) {
                                   price.text = _formatPriceText(
                                     '${existing['harga']}',
                                   );
-                                  bonus.text = (existing['bonus_menit'] ?? 0) == 0
+
+                                  bonus.text =
+                                      number(existing['bonus_menit']) == 0
                                       ? ''
                                       : '${existing['bonus_menit']}';
+                                } else if (editing &&
+                                    number(tarif['durasi_jam']) == hour &&
+                                    jenisSewa == tarif['jenis_sewa']) {
+                                  price.text = _formatPriceText(
+                                    '${tarif['harga']}',
+                                  );
+
+                                  bonus.text = number(tarif['bonus_menit']) == 0
+                                      ? ''
+                                      : '${tarif['bonus_menit']}';
+                                } else {
+                                  price.clear();
+                                  bonus.clear();
                                 }
                               });
                             },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 140),
-                        width: 62,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.primary
-                              : AppColors.background,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: isSelected
-                                ? AppColors.primary
-                                : AppColors.border,
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              '$hour jam',
-                              style: TextStyle(
-                                color:
-                                    isSelected ? Colors.white : AppColors.text,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              alreadySet ? 'Terisi' : 'Kosong',
-                              style: TextStyle(
-                                color: isSelected
-                                    ? Colors.white70
-                                    : alreadySet
-                                        ? AppColors.success
-                                        : AppColors.muted,
-                                fontSize: 9,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     );
                   }).toList(),
                 ),
@@ -1024,119 +1186,201 @@ class _DataPsScreenState extends State<DataPsScreen> {
                 TextField(
                   controller: price,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    ThousandsSeparatorInputFormatter(),
-                  ],
+                  inputFormatters: [ThousandsSeparatorInputFormatter()],
                   style: const TextStyle(
                     color: AppColors.text,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
-                  decoration: _decoration(
-                    label: 'Harga (Rupiah)',
-                    hint: 'Contoh: 25.000',
-                  ).copyWith(
-                    prefixText: 'Rp ',
-                    prefixStyle: const TextStyle(
-                      color: AppColors.text,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  onChanged: (_) {
-                    setDialogState(() {
-                    });
-                  },
+                  decoration:
+                      _decoration(
+                        label: 'Harga (Rupiah)',
+                        hint: 'Contoh: 25.000',
+                      ).copyWith(
+                        prefixText: 'Rp ',
+                        prefixStyle: const TextStyle(
+                          color: AppColors.text,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                 ),
                 if (jenisSewa == 'Di Tempat') ...[
                   const SizedBox(height: 12),
                   TextField(
                     controller: bonus,
                     keyboardType: TextInputType.number,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.digitsOnly,
-                    ],
-                    style: const TextStyle(
-                      color: AppColors.text,
-                      fontSize: 12,
-                    ),
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: const TextStyle(color: AppColors.text, fontSize: 12),
                     decoration: _decoration(
                       label: 'Bonus menit (opsional)',
                       hint: 'Contoh: 10',
                     ),
-                    onChanged: (_) {
-                      setDialogState(() {
-                      });
-                    },
                   ),
                 ],
                 const SizedBox(height: 12),
-                Text(
-                  !editing && existingSelected != null
-                      ? 'Paket ${selectedHour ?? ''} jam sudah ada '
-                          '(${rupiah(existingSelected['harga'])}). '
-                          'Menyimpan akan memperbarui harganya.'
-                      : jenisSewa == 'Di Tempat'
-                          ? 'Cukup isi jam yang dibutuhkan. Jam yang tidak diisi tidak akan muncul di kasir.'
-                          : 'Bawa Pulang hanya menyediakan 6, 12, atau 24 jam. Bonus menit tidak digunakan.',
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 10,
-                    height: 1.5,
+
+                // Keterangan berada di tengah dan tidak diberi ruang kosong
+                // tambahan di bawahnya.
+                SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    !editing && existingSelected != null
+                        ? 'Paket ${selectedHour ?? ''} jam sudah ada '
+                              '(${rupiah(existingSelected['harga'])}). '
+                              'Menyimpan akan memperbarui harganya.'
+                        : jenisSewa == 'Di Tempat'
+                        ? 'Cukup isi jam yang dibutuhkan. Jam yang tidak diisi tidak akan muncul di kasir.'
+                        : 'Bawa Pulang hanya menyediakan 6, 12, atau 24 jam. Bonus menit tidak digunakan.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 10,
+                      height: 1.5,
+                    ),
                   ),
                 ),
               ],
             ),
+
+            // EDIT: Hapus Paket di kiri, Simpan di kanan.
+            // TAMBAH: tetap menggunakan Batal dan Simpan.
             actions: [
-              if (editing) ...[
-                TextButton(
-                  onPressed: saving ? null : save,
-                  child: saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator.adaptive(
-strokeWidth: 2),
-                        )
-                      : const Text(
-                          'Simpan Paket',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+              if (editing)
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: OutlinedButton.icon(
+                          onPressed: saving ? null : deletePackage,
+                          icon: const Icon(CupertinoIcons.trash, size: 15),
+                          label: const Text(
+                            'Hapus Paket',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                            backgroundColor: AppColors.danger.withValues(
+                              alpha: .10,
+                            ),
+                            side: BorderSide(
+                              color: AppColors.danger.withValues(alpha: .4),
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
                         ),
-                ),
-                TextButton(
-                  onPressed: saving ? null : deletePackage,
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.danger,
-                  ),
-                  child: const Text('Hapus Paket'),
-                ),
-                TextButton(
-                  onPressed: saving
-                      ? null
-                      : () => Navigator.pop(dialogContext, false),
-                  child: const Text('Batal'),
-                ),
-              ] else ...[
-                TextButton(
-                  onPressed: saving
-                      ? null
-                      : () => Navigator.pop(dialogContext, false),
-                  child: const Text('Batal'),
-                ),
-                TextButton(
-                  onPressed: saving ? null : save,
-                  child: saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
-                        )
-                      : const Text(
-                          'Simpan',
-                          style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: ElevatedButton(
+                          onPressed: saving ? null : save,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            side: const BorderSide(
+                              color: AppColors.cyan,
+                              width: 1,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                          child: saving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator.adaptive(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white,
+                                    ),
+                                  ),
+                                )
+                              : const Text(
+                                  'Simpan',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                         ),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 44,
+                        child: OutlinedButton(
+                          onPressed: saving
+                              ? null
+                              : () => Navigator.pop(dialogContext, false),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.text,
+                            backgroundColor: AppColors.surface,
+                            side: const BorderSide(color: AppColors.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                          child: const Text(
+                            'Batal',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SizedBox(
+                        height: 44,
+                        child: ElevatedButton(
+                          onPressed: saving ? null : save,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            side: const BorderSide(color: AppColors.cyan),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                          child: saving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator.adaptive(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text(
+                                  'Simpan',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
             ],
           );
         },
@@ -1158,7 +1402,6 @@ strokeWidth: 2),
     }
   }
 
-  // Format harga awal untuk ditampilkan di TextField.
   String _formatPriceText(String value) {
     final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
 
@@ -1170,48 +1413,16 @@ strokeWidth: 2),
       result.write(digits[i]);
 
       final remaining = digits.length - i - 1;
-
-      if (remaining > 0 && remaining % 3 == 0) {
-        result.write('.');
-      }
+      if (remaining > 0 && remaining % 3 == 0) result.write('.');
     }
 
     return result.toString();
   }
 
   Future<void> deleteUnit(Map<String, dynamic> unit) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => IosAlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text(
-          'Hapus Unit?',
-          style: TextStyle(color: AppColors.text),
-        ),
-        content: Text(
-          'Unit ${unit['nomor']} akan dihapus. Unit yang memiliki riwayat transaksi mungkin tidak dapat dihapus.',
-          style: const TextStyle(
-            color: AppColors.muted,
-            fontSize: 12,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
-              'Hapus',
-              style: TextStyle(color: AppColors.danger),
-            ),
-          ),
-        ],
-      ),
-    );
+    final yes = await _confirmDeleteUnit(unit['nomor'].toString());
 
-    if (!mounted || yes != true) return;
+    if (!mounted || !yes) return;
 
     try {
       await supabase.from('ps').delete().eq('id', unit['id']);
@@ -1243,97 +1454,117 @@ strokeWidth: 2),
     );
   }
 
-  static InputDecoration _decoration({
-    String? hint,
-    String? label,
-  }) {
+  static InputDecoration _decoration({String? hint, String? label}) {
     return InputDecoration(
       hintText: hint,
       labelText: label,
-      hintStyle: const TextStyle(
-        color: AppColors.muted,
-        fontSize: 11,
-      ),
-      labelStyle: const TextStyle(
-        color: AppColors.muted,
-        fontSize: 11,
-      ),
+      hintStyle: const TextStyle(color: AppColors.muted, fontSize: 11),
+      labelStyle: const TextStyle(color: AppColors.muted, fontSize: 11),
       filled: true,
       fillColor: AppColors.background,
       isDense: true,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 14,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(
-          color: AppColors.border,
-        ),
+        borderSide: const BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(
-          color: AppColors.primary,
-          width: 1.2,
-        ),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.2),
       ),
     );
   }
 
-  static Widget _miniValue(String text) {
+  // Tinggi kotak paket tarif di daftar tarif. Dibuat tetap supaya kotak
+  // keterangan dan kotak harga sama tinggi, dan isinya selalu di tengah.
+  static const double _tariffRowHeight = 52;
+
+  // Keterangan paket (jenis sewa + jam, dan bonus bila ada).
+  // Isi diletakkan di tengah kotak. Untuk Bawa Pulang tidak ada baris bonus,
+  // sehingga tidak ada ruang kosong di bawah tulisan.
+  Widget _miniTariffDescription(Map<String, dynamic> tarif) {
+    final jenisSewa = tarif['jenis_sewa']?.toString() ?? '';
+    final durasi = number(tarif['durasi_jam']);
+    final bonusMenit = number(tarif['bonus_menit']);
+    final bonusText = jenisSewa == 'Di Tempat' ? 'Bonus $bonusMenit menit' : '';
+
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 10,
-      ),
+      height: _tariffRowHeight,
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
         color: AppColors.background,
         border: Border.all(color: AppColors.border),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            '$jenisSewa • $durasi jam',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.text,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (bonusText.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              bonusText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.muted, fontSize: 9),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // Kotak harga: tinggi sama dengan kotak keterangan, isi di tengah.
+  static Widget _miniValue(String text) {
+    return Container(
+      height: _tariffRowHeight,
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: const TextStyle(
           color: AppColors.text,
-          fontSize: 10,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
   }
 
-  static Widget _iconButton(
-    IconData icon,
-    VoidCallback onTap,
-  ) {
+  static Widget _iconButton(IconData icon, VoidCallback onTap) {
     return IconButton(
       onPressed: onTap,
       visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints.tightFor(
-        width: 30,
-        height: 30,
-      ),
+      constraints: const BoxConstraints.tightFor(width: 30, height: 30),
       padding: EdgeInsets.zero,
-      icon: Icon(
-        icon,
-        color: AppColors.muted,
-        size: 17,
-      ),
+      icon: Icon(icon, color: AppColors.muted, size: 17),
     );
   }
 
-  Widget _summaryCard(
-    String title,
-    int count,
-    Color color,
-  ) {
+  Widget _summaryCard(String title, int count, Color color) {
     return Expanded(
       child: Container(
         height: 54,
-        padding: const EdgeInsets.symmetric(
-          horizontal: 7,
-          vertical: 7,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
         decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(18),
@@ -1355,10 +1586,7 @@ strokeWidth: 2),
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontSize: 8,
-              ),
+              style: const TextStyle(color: AppColors.muted, fontSize: 8),
             ),
           ],
         ),
@@ -1366,17 +1594,13 @@ strokeWidth: 2),
     );
   }
 
-  // Kartu sapaan admin, sama seperti kartu "Halo, Kasir!" di dashboard kasir.
   Widget _greetingCard() {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(19),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [
-            AppColors.primary,
-            Color(0xFF0752B5),
-          ],
+          colors: [AppColors.primary, Color(0xFF0752B5)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -1432,14 +1656,10 @@ strokeWidth: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Status dan tombol edit.
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: .13),
                   borderRadius: BorderRadius.circular(18),
@@ -1463,9 +1683,8 @@ strokeWidth: 2),
               ),
             ],
           ),
-
-          // Nomor unit di kiri, tipe PlayStation mepet ke kanan.
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const Icon(
                 CupertinoIcons.game_controller,
@@ -1473,10 +1692,12 @@ strokeWidth: 2),
                 size: 17,
               ),
               const SizedBox(width: 6),
-              Flexible(
+              Expanded(
+                flex: 3,
                 child: Text(
                   '${unit['nomor']}',
                   maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.text,
@@ -1487,9 +1708,11 @@ strokeWidth: 2),
               ),
               const SizedBox(width: 6),
               Expanded(
+                flex: 4,
                 child: Text(
                   type,
                   maxLines: 1,
+                  softWrap: false,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,
                   style: const TextStyle(
@@ -1501,23 +1724,14 @@ strokeWidth: 2),
               ),
             ],
           ),
-
-          const Divider(
-            height: 14,
-            color: AppColors.border,
-          ),
-
-          // Paket jam dan harga memenuhi kartu (bisa di-scroll).
+          const Divider(height: 14, color: AppColors.border),
           Expanded(
             child: packages.isEmpty
                 ? const Center(
                     child: Text(
                       'Paket belum diatur',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                      ),
+                      style: TextStyle(color: AppColors.muted, fontSize: 11),
                     ),
                   )
                 : ListView.builder(
@@ -1588,10 +1802,7 @@ strokeWidth: 2),
               ),
               Expanded(
                 child: isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator.adaptive(
-),
-                      )
+                    ? const Center(child: CircularProgressIndicator.adaptive())
                     : RefreshIndicator(
                         onRefresh: loadData,
                         child: ListView(
@@ -1641,32 +1852,32 @@ strokeWidth: 2),
                                 color: AppColors.text,
                                 fontSize: 10,
                               ),
-                              decoration: _decoration(
-                                hint: 'Cari nama atau tipe PS',
-                              ).copyWith(
-                                prefixIcon: const Icon(
-                                  CupertinoIcons.search,
-                                  color: AppColors.muted,
-                                  size: 16,
-                                ),
-                                prefixIconConstraints:
-                                    const BoxConstraints(minWidth: 36),
-                                suffixIcon: searchQuery.isEmpty
-                                    ? null
-                                    : IconButton(
-                                        onPressed: () {
-                                          searchController.clear();
-                                          setState(() {
-                                            searchQuery = '';
-                                          });
-                                        },
-                                        icon: const Icon(
-                                          CupertinoIcons.xmark,
-                                          color: AppColors.muted,
-                                          size: 15,
-                                        ),
-                                      ),
-                              ),
+                              decoration:
+                                  _decoration(
+                                    hint: 'Cari nama atau tipe PS',
+                                  ).copyWith(
+                                    prefixIcon: const Icon(
+                                      CupertinoIcons.search,
+                                      color: AppColors.muted,
+                                      size: 16,
+                                    ),
+                                    prefixIconConstraints: const BoxConstraints(
+                                      minWidth: 36,
+                                    ),
+                                    suffixIcon: searchQuery.isEmpty
+                                        ? null
+                                        : IconButton(
+                                            onPressed: () {
+                                              searchController.clear();
+                                              setState(() => searchQuery = '');
+                                            },
+                                            icon: const Icon(
+                                              CupertinoIcons.xmark,
+                                              color: AppColors.muted,
+                                              size: 15,
+                                            ),
+                                          ),
+                                  ),
                             ),
                             const SizedBox(height: 10),
                             if (filteredUnits.isEmpty)
@@ -1675,9 +1886,7 @@ strokeWidth: 2),
                                 decoration: BoxDecoration(
                                   color: AppColors.surface,
                                   borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(
-                                    color: AppColors.border,
-                                  ),
+                                  border: Border.all(color: AppColors.border),
                                 ),
                                 child: Text(
                                   searchQuery.isEmpty
@@ -1697,15 +1906,13 @@ strokeWidth: 2),
                                 itemCount: filteredUnits.length,
                                 gridDelegate:
                                     const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 2,
-                                  crossAxisSpacing: 8,
-                                  mainAxisSpacing: 8,
-                                  mainAxisExtent: 172,
-                                ),
+                                      crossAxisCount: 2,
+                                      crossAxisSpacing: 8,
+                                      mainAxisSpacing: 8,
+                                      mainAxisExtent: 172,
+                                    ),
                                 itemBuilder: (context, index) {
-                                  return _unitCard(
-                                    filteredUnits[index],
-                                  );
+                                  return _unitCard(filteredUnits[index]);
                                 },
                               ),
                           ],
@@ -1714,8 +1921,6 @@ strokeWidth: 2),
               ),
             ],
           ),
-
-          // Tombol tambah unit tetap di kanan bawah.
           Positioned(
             right: 16,
             bottom: 96,
@@ -1723,24 +1928,16 @@ strokeWidth: 2),
               height: 42,
               child: ElevatedButton.icon(
                 onPressed: () => openUnitForm(),
-                icon: const Icon(
-                  CupertinoIcons.add,
-                  size: 17,
-                ),
+                icon: const Icon(CupertinoIcons.add, size: 17),
                 label: const Text(
                   'Tambah unit PS',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
                   elevation: 4,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 15,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 15),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(18),
                   ),

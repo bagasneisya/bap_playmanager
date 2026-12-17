@@ -127,14 +127,29 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
     return int.tryParse(value?.toString() ?? '') ?? 0;
   }
 
+  // Mengambil nominal pemasukan dari rincian pembayaran.
+  // Transaksi lama tanpa detail_pembayaran tetap memakai metode_pembayaran lama.
+  int _paymentAmountForSource(Map<String, dynamic> item, String source) {
+    final details = item['payment_details'];
+    if (details is List && details.isNotEmpty) {
+      return details.whereType<Map>().where((detail) {
+        return detail['metode_pembayaran']?.toString() == source;
+      }).fold<int>(0, (total, detail) => total + _amount(detail['nominal']));
+    }
+
+    final method = item['metode_pembayaran']?.toString();
+    final matches = method == source || (source == 'QRIS' && method == 'DANA');
+    return matches ? _amount(item['total_harga']) : 0;
+  }
+
   int _incomeBySource(
     List<Map<String, dynamic>> items,
     String source,
   ) {
-    return items.where((item) => item['metode_pembayaran'] == source).fold<int>(
-          0,
-          (total, item) => total + _amount(item['total_harga']),
-        );
+    return items.fold<int>(
+      0,
+      (total, item) => total + _paymentAmountForSource(item, source),
+    );
   }
 
   int _expenseBySource(
@@ -194,6 +209,22 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
       );
 
   int get totalExpense => cashExpense + danaExpense;
+
+  // TOTAL TRANSFER PER PERIODE (jumlah perpindahan antar-saldo).
+  int get totalTransfer => periodTransfers.fold<int>(
+        0,
+        (total, item) => total + _amount(item['nominal']),
+      );
+
+  int get transferTunaiKeQris => periodTransfers
+      .where((item) =>
+          item['sumber_saldo'] == 'Tunai' && item['tujuan_saldo'] == 'QRIS')
+      .fold<int>(0, (total, item) => total + _amount(item['nominal']));
+
+  int get transferQrisKeTunai => periodTransfers
+      .where((item) =>
+          item['sumber_saldo'] == 'QRIS' && item['tujuan_saldo'] == 'Tunai')
+      .fold<int>(0, (total, item) => total + _amount(item['nominal']));
 
   // TOTAL SALDO BERSIH PER PERIODE
 
@@ -319,9 +350,31 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
       if (!mounted) return;
 
-      transactions = List<Map<String, dynamic>>.from(
+      final transactionRows = List<Map<String, dynamic>>.from(
         results[0] as List,
       );
+      final transactionIds = transactionRows
+          .map((item) => _amount(item['id']))
+          .where((id) => id > 0)
+          .toList();
+      final paymentRows = transactionIds.isEmpty
+          ? <dynamic>[]
+          : await supabase
+              .from('detail_pembayaran')
+              .select('transaksi_id, metode_pembayaran, nominal')
+              .inFilter('transaksi_id', transactionIds);
+      final groupedPayments = <int, List<Map<String, dynamic>>>{};
+      for (final value in paymentRows) {
+        final detail = Map<String, dynamic>.from(value as Map);
+        final id = _amount(detail['transaksi_id']);
+        groupedPayments.putIfAbsent(id, () => []).add(detail);
+      }
+      transactions = transactionRows.map((item) {
+        final row = Map<String, dynamic>.from(item);
+        row['payment_details'] =
+            groupedPayments[_amount(item['id'])] ?? <Map<String, dynamic>>[];
+        return row;
+      }).toList();
 
       expenses = List<Map<String, dynamic>>.from(
         results[1] as List,
@@ -598,9 +651,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
     String fromSource = 'QRIS';
     String toSource = 'Tunai';
 
-    final descriptionController = TextEditingController(
-      text: 'Persediaan uang kembalian',
-    );
+    final descriptionController = TextEditingController();
 
     final amountController = TextEditingController();
 
@@ -722,7 +773,7 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                     TextField(
                       controller: descriptionController,
                       style: const TextStyle(color: AppColors.text),
-                      decoration: _decoration('Keterangan transfer'),
+                      decoration: _decoration('Contoh: Persediaan uang kembalian'),
                     ),
                     const SizedBox(height: 18),
                     _fieldLabel('Nominal Transfer'),
@@ -777,8 +828,9 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                                   params: {
                                     'p_sumber_saldo': fromSource,
                                     'p_nominal': amount,
-                                    'p_keterangan':
-                                        descriptionController.text.trim(),
+                                    'p_keterangan': descriptionController.text.trim().isEmpty
+                                        ? 'Transfer saldo'
+                                        : descriptionController.text.trim(),
                                     'p_created_at': DateStamp.iso(entryDate),
                                   },
                                 );
@@ -887,7 +939,6 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           : '${_dateLabel(selectedDate)} · $selectedPeriod',
       tanggalCetak: printedAt,
       adminEmail: supabase.auth.currentUser?.email ?? 'Admin',
-      filterLabel: 'Semua PS · Semua pembayaran · Semua KTP',
       totalPemasukan: totalIncome,
       totalPengeluaran: totalExpense,
       saldoBersih: netBalance,
@@ -1175,10 +1226,10 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
           title: 'Total Pemasukan',
           total: totalIncome,
           firstLabel:
-              'Tunai · ${periodTransactions.where((e) => e['metode_pembayaran'] == 'Tunai').length} transaksi',
+              'Tunai · ${periodTransactions.where((e) => _paymentAmountForSource(e, 'Tunai') > 0).length} transaksi',
           firstAmount: cashIncome,
           secondLabel:
-              'QRIS · ${periodTransactions.where((e) => e['metode_pembayaran'] == 'QRIS').length} transaksi',
+              'QRIS · ${periodTransactions.where((e) => _paymentAmountForSource(e, 'QRIS') > 0).length} transaksi',
           secondAmount: danaIncome,
           accent: const Color(0xFF22C55E),
           backgroundColor: const Color(0xFF22C55E).withValues(alpha: 0.09),
@@ -1207,7 +1258,26 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
 
         const SizedBox(height: 13),
 
-        // KARTU 3: TOTAL SALDO BERSIH
+        // KARTU 3: TOTAL TRANSFER
+
+        _summaryCard(
+          title: 'Total Transfer',
+          total: totalTransfer,
+          firstLabel:
+              'Tunai → QRIS · ${periodTransfers.where((e) => e['sumber_saldo'] == 'Tunai' && e['tujuan_saldo'] == 'QRIS').length} transfer',
+          firstAmount: transferTunaiKeQris,
+          secondLabel:
+              'QRIS → Tunai · ${periodTransfers.where((e) => e['sumber_saldo'] == 'QRIS' && e['tujuan_saldo'] == 'Tunai').length} transfer',
+          secondAmount: transferQrisKeTunai,
+          accent: const Color(0xFF06B6D4),
+          backgroundColor: const Color(0xFF06B6D4).withValues(alpha: 0.09),
+          icon: CupertinoIcons.arrow_swap,
+          onTap: () => widget.onOpenHistory?.call('Transfer'),
+        ),
+
+        const SizedBox(height: 13),
+
+        // KARTU 4: TOTAL SALDO BERSIH
 
         _summaryCard(
           title: 'Total Saldo Bersih',

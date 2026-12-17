@@ -13,6 +13,7 @@ class RentalItem {
   final String nama;
   final String nomorPs;
   final String jenisPs;
+  final int durasiJam;
   final DateTime mulai;
   final DateTime selesai;
   final DateTime? dijedaPada;
@@ -23,6 +24,7 @@ class RentalItem {
     required this.nama,
     required this.nomorPs,
     required this.jenisPs,
+    required this.durasiJam,
     required this.mulai,
     required this.selesai,
     required this.dijedaPada,
@@ -191,6 +193,7 @@ class RentalAlarmController extends ChangeNotifier {
             kode_transaksi,
             waktu_mulai,
             waktu_selesai,
+            durasi_jam,
             alarm_dijeda_pada,
             pelanggan(nama),
             ps(nomor, jenis)
@@ -239,6 +242,7 @@ class RentalAlarmController extends ChangeNotifier {
       nama: pick(pelanggan, 'nama', 'Pelanggan'),
       nomorPs: pick(ps, 'nomor', 'PS'),
       jenisPs: pick(ps, 'jenis', '-'),
+      durasiJam: (row['durasi_jam'] as num?)?.toInt() ?? 0,
       mulai: DateTime.parse(mulaiRaw.toString()).toLocal(),
       selesai: DateTime.parse(selesaiRaw.toString()).toLocal(),
       dijedaPada: pausedRaw == null
@@ -251,11 +255,19 @@ class RentalAlarmController extends ChangeNotifier {
   /// Error per transaksi dicatat, tetapi tidak menggagalkan pemuatan dashboard.
   Future<void> _syncDeviceNotifications(List<RentalItem> rentals) async {
     final now = DateTime.now();
+    final keepAlarmIds = <int>{};
 
     for (final item in rentals) {
       try {
-        if (item.paused || item.remaining(now) <= Duration.zero) {
+        if (item.paused) {
           await AlarmService.instance.cancelAlarm(item.id);
+          continue;
+        }
+
+        // Alarm yang waktunya sudah tiba mungkin sudah memulai foreground
+        // service native. Pertahankan sampai tombol Matikan Alarm ditekan.
+        if (item.remaining(now) <= Duration.zero) {
+          keepAlarmIds.add(item.id);
           continue;
         }
 
@@ -263,14 +275,23 @@ class RentalAlarmController extends ChangeNotifier {
           transaksiId: item.id,
           namaPelanggan: item.nama,
           nomorPs: item.nomorPs,
+          jenisPs: item.jenisPs,
+          durasiJam: item.durasiJam,
+          waktuMulai: item.mulai,
           waktuSelesai: item.selesai,
         );
+
+        keepAlarmIds.add(item.id);
       } catch (error) {
         debugPrint(
-          'Gagal sinkronkan notifikasi lokal transaksi ${item.id}: $error',
+          'Gagal sinkronkan alarm native transaksi ${item.id}: $error',
         );
       }
     }
+
+    // Hapus hanya jadwal masa depan yang sudah tidak memiliki transaksi aktif.
+    // Alarm yang telah jatuh tempo tetap disimpan hingga dimatikan pengguna.
+    await AlarmService.instance.retainScheduledAlarms(keepAlarmIds);
   }
 
   // =========================================================
@@ -354,6 +375,7 @@ class RentalAlarmController extends ChangeNotifier {
       nama: 'Pelanggan Uji',
       nomorPs: 'PS TES',
       jenisPs: 'Simulasi',
+      durasiJam: 0,
       mulai: now,
       selesai: now.add(Duration(seconds: seconds)),
       dijedaPada: null,
@@ -365,7 +387,11 @@ class RentalAlarmController extends ChangeNotifier {
       transaksiId: item.id,
       namaPelanggan: item.nama,
       nomorPs: item.nomorPs,
+      jenisPs: item.jenisPs,
+      durasiJam: item.durasiJam,
+      waktuMulai: item.mulai,
       waktuSelesai: item.selesai,
+      requireExact: true,
     );
 
     _testItems.add(item);
@@ -395,6 +421,7 @@ class RentalAlarmController extends ChangeNotifier {
           nama: item.nama,
           nomorPs: item.nomorPs,
           jenisPs: item.jenisPs,
+          durasiJam: item.durasiJam,
           mulai: item.mulai,
           selesai: item.selesai,
           dijedaPada: DateTime.now(),
@@ -432,7 +459,11 @@ class RentalAlarmController extends ChangeNotifier {
         transaksiId: item.id,
         namaPelanggan: item.nama,
         nomorPs: item.nomorPs,
+        jenisPs: item.jenisPs,
+        durasiJam: item.durasiJam,
+        waktuMulai: item.mulai,
         waktuSelesai: newEnd,
+        requireExact: true,
       );
 
       _replaceTest(
@@ -442,6 +473,7 @@ class RentalAlarmController extends ChangeNotifier {
           nama: item.nama,
           nomorPs: item.nomorPs,
           jenisPs: item.jenisPs,
+          durasiJam: item.durasiJam,
           mulai: item.mulai,
           selesai: newEnd,
           dijedaPada: null,

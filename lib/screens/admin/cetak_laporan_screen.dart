@@ -18,7 +18,6 @@ class LaporanData {
   final String periode;
   final String tanggalCetak;
   final String adminEmail;
-  final String filterLabel;
   final int totalPemasukan;
   final int totalPengeluaran;
   final int saldoBersih;
@@ -38,7 +37,6 @@ class LaporanData {
     required this.periode,
     required this.tanggalCetak,
     required this.adminEmail,
-    required this.filterLabel,
     required this.totalPemasukan,
     required this.totalPengeluaran,
     required this.saldoBersih,
@@ -146,7 +144,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
             pw.Text(
               value,
               style: pw.TextStyle(
-                fontSize: 13,
+                fontSize: 11,
                 fontWeight: pw.FontWeight.bold,
                 color: PdfColor.fromHex(colorHex),
               ),
@@ -167,10 +165,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
             width: 110,
             child: pw.Text(
               label,
-              style: pw.TextStyle(
-                fontSize: 9,
-                color: PdfColor.fromHex(_muted),
-              ),
+              style: pw.TextStyle(fontSize: 9, color: PdfColor.fromHex(_muted)),
             ),
           ),
           pw.Expanded(
@@ -193,11 +188,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
       padding: const pw.EdgeInsets.only(bottom: 8),
       child: pw.Row(
         children: [
-          pw.Container(
-            width: 3,
-            height: 12,
-            color: PdfColor.fromHex(_blue),
-          ),
+          pw.Container(width: 3, height: 12, color: PdfColor.fromHex(_blue)),
           pw.SizedBox(width: 6),
           pw.Text(
             text,
@@ -308,48 +299,50 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
           pw.SizedBox(height: 4),
           pw.Text(
             d.periode,
-            style: pw.TextStyle(
-              fontSize: 11,
-              color: PdfColor.fromHex(_muted),
-            ),
+            style: pw.TextStyle(fontSize: 11, color: PdfColor.fromHex(_muted)),
           ),
           pw.SizedBox(height: 20),
 
-          // Ringkasan
+          // Ringkasan keuangan.
           pw.Row(
             children: [
               _pdfStat('Total pemasukan', rupiah(d.totalPemasukan), '#16A34A'),
-              pw.SizedBox(width: 10),
+              pw.SizedBox(width: 8),
               _pdfStat(
-                  'Total pengeluaran', rupiah(d.totalPengeluaran), '#DC2626'),
-              pw.SizedBox(width: 10),
+                'Total pengeluaran',
+                rupiah(d.totalPengeluaran),
+                '#DC2626',
+              ),
+              pw.SizedBox(width: 8),
+              _pdfStat('Total transfer', rupiah(d.totalTransfer), '#0891B2'),
+              pw.SizedBox(width: 8),
               _pdfStat('Saldo bersih', rupiah(d.saldoBersih), _blue),
             ],
           ),
           pw.SizedBox(height: 24),
 
-          // Rincian pembayaran
-          _pdfSectionTitle('Rincian pembayaran (Rp)'),
+          // Rincian pembayaran.
+          _pdfSectionTitle('Rincian pembayaran'),
           pw.TableHelper.fromTextArray(
             headers: ['Metode', 'Masuk', 'Keluar', 'Saldo'],
             data: [
               [
                 'Tunai',
-                _num(d.pemasukanTunai),
-                _num(d.pengeluaranTunai),
-                _num(d.saldoTunai),
+                rupiah(d.pemasukanTunai),
+                rupiah(d.pengeluaranTunai),
+                rupiah(d.saldoTunai),
               ],
               [
                 'QRIS',
-                _num(d.pemasukanQRIS),
-                _num(d.pengeluaranQRIS),
-                _num(d.saldoQRIS),
+                rupiah(d.pemasukanQRIS),
+                rupiah(d.pengeluaranQRIS),
+                rupiah(d.saldoQRIS),
               ],
               [
                 'Total',
-                _num(d.totalPemasukan),
-                _num(d.totalPengeluaran),
-                _num(d.saldoBersih),
+                rupiah(d.totalPemasukan),
+                rupiah(d.totalPengeluaran),
+                rupiah(d.saldoBersih),
               ],
             ],
             headerStyle: pw.TextStyle(
@@ -357,13 +350,8 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
               fontSize: 9,
               color: PdfColors.white,
             ),
-            headerDecoration: pw.BoxDecoration(
-              color: PdfColor.fromHex(_blue),
-            ),
-            cellStyle: pw.TextStyle(
-              fontSize: 9,
-              color: PdfColor.fromHex(_ink),
-            ),
+            headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex(_blue)),
+            cellStyle: pw.TextStyle(fontSize: 9, color: PdfColor.fromHex(_ink)),
             cellAlignments: {
               0: pw.Alignment.centerLeft,
               1: pw.Alignment.centerRight,
@@ -379,18 +367,13 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
                 color: PdfColor.fromHex(_line),
                 width: 0.7,
               ),
-              bottom: pw.BorderSide(
-                color: PdfColor.fromHex(_line),
-                width: 0.7,
-              ),
+              bottom: pw.BorderSide(color: PdfColor.fromHex(_line), width: 0.7),
             ),
-            oddRowDecoration: pw.BoxDecoration(
-              color: PdfColor.fromHex(_soft),
-            ),
+            oddRowDecoration: pw.BoxDecoration(color: PdfColor.fromHex(_soft)),
           ),
           pw.SizedBox(height: 24),
 
-          // Statistik
+          // Statistik aktivitas.
           _pdfSectionTitle('Statistik aktivitas'),
           pw.Row(
             children: [
@@ -403,7 +386,8 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
           ),
           pw.SizedBox(height: 24),
 
-          // Informasi laporan
+          // Informasi laporan.
+          // Saldo awal dan total transfer sengaja tidak ditampilkan di sini.
           _pdfSectionTitle('Informasi laporan'),
           pw.Container(
             padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -414,9 +398,6 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
             child: pw.Column(
               children: [
                 _pdfInfoRow('Periode', d.periode),
-                _pdfInfoRow('Filter', d.filterLabel),
-                _pdfInfoRow('Saldo awal', rupiah(d.saldoAwal)),
-                _pdfInfoRow('Total transfer', rupiah(d.totalTransfer)),
                 _pdfInfoRow('Dicetak oleh', d.adminEmail),
                 _pdfInfoRow('Tanggal cetak', d.tanggalCetak),
               ],
@@ -479,24 +460,41 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
     try {
       final d = widget.data;
       final book = Excel.createExcel();
+
+      // Excel.createExcel() membuat Sheet1 sebagai sheet awal.
+      // Gunakan sheet awal itu agar Excel/Google Sheets langsung membuka
+      // halaman yang berisi laporan, bukan lembar kosong.
+      book.rename('Sheet1', 'Laporan Keuangan');
       final sheet = book['Laporan Keuangan'];
+      book.setDefaultSheet('Laporan Keuangan');
 
       sheet.appendRow([TextCellValue('LAPORAN KEUANGAN RENTAL BAP')]);
       sheet.appendRow([TextCellValue('Periode'), TextCellValue(d.periode)]);
-      sheet
-          .appendRow([TextCellValue('Dicetak'), TextCellValue(d.tanggalCetak)]);
+      sheet.appendRow([
+        TextCellValue('Dicetak'),
+        TextCellValue(d.tanggalCetak),
+      ]);
       sheet.appendRow([TextCellValue('Admin'), TextCellValue(d.adminEmail)]);
       sheet.appendRow([TextCellValue('')]);
       sheet.appendRow([TextCellValue('Ringkasan'), TextCellValue('Nominal')]);
-      sheet.appendRow(
-          [TextCellValue('Total pemasukan'), IntCellValue(d.totalPemasukan)]);
+      sheet.appendRow([
+        TextCellValue('Total pemasukan'),
+        IntCellValue(d.totalPemasukan),
+      ]);
       sheet.appendRow([
         TextCellValue('Total pengeluaran'),
-        IntCellValue(d.totalPengeluaran)
+        IntCellValue(d.totalPengeluaran),
       ]);
-      sheet.appendRow(
-          [TextCellValue('Saldo bersih'), IntCellValue(d.saldoBersih)]);
+      sheet.appendRow([
+        TextCellValue('Total transfer'),
+        IntCellValue(d.totalTransfer),
+      ]);
+      sheet.appendRow([
+        TextCellValue('Saldo bersih'),
+        IntCellValue(d.saldoBersih),
+      ]);
       sheet.appendRow([TextCellValue('')]);
+      sheet.appendRow([TextCellValue('Rincian pembayaran')]);
       sheet.appendRow([
         TextCellValue('Metode'),
         TextCellValue('Masuk'),
@@ -515,18 +513,43 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
         IntCellValue(d.pengeluaranQRIS),
         IntCellValue(d.saldoQRIS),
       ]);
-      sheet.appendRow(
-          [TextCellValue('Jumlah transaksi'), IntCellValue(d.jumlahTransaksi)]);
+      sheet.appendRow([
+        TextCellValue('Jumlah transaksi'),
+        IntCellValue(d.jumlahTransaksi),
+      ]);
       sheet.appendRow([
         TextCellValue('Jumlah pengeluaran'),
-        IntCellValue(d.jumlahPengeluaran)
+        IntCellValue(d.jumlahPengeluaran),
       ]);
-      sheet.appendRow(
-          [TextCellValue('Jumlah transfer'), IntCellValue(d.jumlahTransfer)]);
-      sheet.appendRow([TextCellValue('Filter'), TextCellValue(d.filterLabel)]);
+      sheet.appendRow([
+        TextCellValue('Jumlah transfer'),
+        IntCellValue(d.jumlahTransfer),
+      ]);
+
+      // Format angka menjadi Rupiah tanpa mengubah nilai sel menjadi teks.
+      const moneyFormat = '"Rp" #,##0';
+      for (final address in [
+        'B7',
+        'B8',
+        'B9',
+        'B10',
+        'B14',
+        'C14',
+        'D14',
+        'B15',
+        'C15',
+        'D15',
+      ]) {
+        final cell = sheet.cell(CellIndex.indexByString(address));
+        cell.cellStyle = (cell.cellStyle ?? CellStyle()).copyWith(
+          numberFormat: NumFormat.custom(formatCode: moneyFormat),
+        );
+      }
 
       final bytes = book.encode();
-      if (bytes == null) throw Exception('File Excel gagal dibuat.');
+      if (bytes == null || bytes.isEmpty) {
+        throw Exception('File Excel gagal dibuat atau tidak berisi data.');
+      }
 
       final dir = await getTemporaryDirectory();
       final file = File('${dir.path}/Laporan_BAP_PlayManager.xlsx');
@@ -552,7 +575,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
   }
 
   // =========================================================
-  // PRATINJAU (mengikuti layout PDF)
+  // PRATINJAU
   // =========================================================
 
   static const Color _pInk = Color(0xFF14243B);
@@ -673,16 +696,16 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
 
   Widget _tableHeader() {
     Widget cell(String t, {bool left = false}) => Expanded(
-          child: Text(
-            t,
-            textAlign: left ? TextAlign.left : TextAlign.right,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 8,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        );
+      child: Text(
+        t,
+        textAlign: left ? TextAlign.left : TextAlign.right,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 8,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
 
     return Container(
       color: _pBlue,
@@ -707,16 +730,16 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
     bool bold = false,
   }) {
     Widget cell(String t, {bool left = false}) => Expanded(
-          child: Text(
-            t,
-            textAlign: left ? TextAlign.left : TextAlign.right,
-            style: TextStyle(
-              color: _pInk,
-              fontSize: 8,
-              fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-            ),
-          ),
-        );
+      child: Text(
+        t,
+        textAlign: left ? TextAlign.left : TextAlign.right,
+        style: TextStyle(
+          color: _pInk,
+          fontSize: 8,
+          fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -727,9 +750,9 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
       child: Row(
         children: [
           cell(name, left: true),
-          cell(_num(masuk)),
-          cell(_num(keluar)),
-          cell(_num(saldo)),
+          cell(rupiah(masuk)),
+          cell(rupiah(keluar)),
+          cell(rupiah(saldo)),
         ],
       ),
     );
@@ -808,8 +831,6 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
             ),
             Expanded(
               child: ListView(
-                // Ruang kosong di bawah agar tombol terakhir bisa digulir sampai
-                // berada di atas navbar yang melayang.
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 130),
                 children: [
                   Row(
@@ -831,7 +852,7 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
                   ),
                   const SizedBox(height: 8),
 
-                  // KERTAS LAPORAN
+                  // Kertas laporan.
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -889,17 +910,23 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
                         Row(
                           children: [
                             _previewStat(
-                              'Total pemasukan',
+                              'Pemasukan',
                               rupiah(d.totalPemasukan),
                               const Color(0xFF16A34A),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             _previewStat(
-                              'Total pengeluaran',
+                              'Pengeluaran',
                               rupiah(d.totalPengeluaran),
                               const Color(0xFFDC2626),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
+                            _previewStat(
+                              'Transfer',
+                              rupiah(d.totalTransfer),
+                              const Color(0xFF0891B2),
+                            ),
+                            const SizedBox(width: 6),
                             _previewStat(
                               'Saldo bersih',
                               rupiah(d.saldoBersih),
@@ -908,28 +935,49 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
                           ],
                         ),
                         const SizedBox(height: 18),
-                        _previewSection('Rincian pembayaran (Rp)'),
+                        _previewSection('Rincian pembayaran'),
                         _tableHeader(),
-                        _tableRow('Tunai', d.pemasukanTunai, d.pengeluaranTunai,
-                            d.saldoTunai),
-                        _tableRow('QRIS', d.pemasukanQRIS, d.pengeluaranQRIS,
-                            d.saldoQRIS,
-                            shaded: true),
-                        _tableRow('Total', d.totalPemasukan, d.totalPengeluaran,
-                            d.saldoBersih,
-                            bold: true),
+                        _tableRow(
+                          'Tunai',
+                          d.pemasukanTunai,
+                          d.pengeluaranTunai,
+                          d.saldoTunai,
+                        ),
+                        _tableRow(
+                          'QRIS',
+                          d.pemasukanQRIS,
+                          d.pengeluaranQRIS,
+                          d.saldoQRIS,
+                          shaded: true,
+                        ),
+                        _tableRow(
+                          'Total',
+                          d.totalPemasukan,
+                          d.totalPengeluaran,
+                          d.saldoBersih,
+                          bold: true,
+                        ),
                         const SizedBox(height: 18),
                         _previewSection('Statistik aktivitas'),
                         Row(
                           children: [
                             _previewStat(
-                                'Transaksi', '${d.jumlahTransaksi}', _pInk),
+                              'Transaksi',
+                              '${d.jumlahTransaksi}',
+                              _pInk,
+                            ),
                             const SizedBox(width: 8),
                             _previewStat(
-                                'Pengeluaran', '${d.jumlahPengeluaran}', _pInk),
+                              'Pengeluaran',
+                              '${d.jumlahPengeluaran}',
+                              _pInk,
+                            ),
                             const SizedBox(width: 8),
                             _previewStat(
-                                'Transfer', '${d.jumlahTransfer}', _pInk),
+                              'Transfer',
+                              '${d.jumlahTransfer}',
+                              _pInk,
+                            ),
                           ],
                         ),
                         const SizedBox(height: 18),
@@ -946,10 +994,6 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
                           child: Column(
                             children: [
                               _infoRow('Periode', d.periode),
-                              _infoRow('Filter', d.filterLabel),
-                              _infoRow('Saldo awal', rupiah(d.saldoAwal)),
-                              _infoRow(
-                                  'Total transfer', rupiah(d.totalTransfer)),
                               _infoRow('Dicetak oleh', d.adminEmail),
                               _infoRow('Tanggal cetak', d.tanggalCetak),
                             ],
@@ -1013,8 +1057,9 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
                   SizedBox(
                     height: 48,
                     child: ElevatedButton.icon(
-                      onPressed:
-                          isWorking ? null : (isPdf ? _printPdf : _saveExcel),
+                      onPressed: isWorking
+                          ? null
+                          : (isPdf ? _printPdf : _saveExcel),
                       icon: Icon(
                         isPdf ? CupertinoIcons.printer : CupertinoIcons.table,
                         size: 18,

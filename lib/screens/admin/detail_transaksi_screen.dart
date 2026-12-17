@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
+import '../../services/bukti_penyewaan_service.dart';
+import '../../widgets/bukti_transaksi_manager.dart';
 
 class DetailTransaksiScreen extends StatefulWidget {
   final Map<String, dynamic> transaction;
@@ -17,12 +18,30 @@ class DetailTransaksiScreen extends StatefulWidget {
 }
 
 class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
-  SupabaseClient get supabase => Supabase.instance.client;
-
-  Future<String?>? _ktpUrlFuture;
-  Future<String?>? _paymentProofUrlFuture;
-
   Map<String, dynamic> get transaction => widget.transaction;
+
+  bool _isCashier = false;
+  bool _roleLoaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadViewerRole();
+  }
+
+  Future<void> _loadViewerRole() async {
+    try {
+      final role = await BuktiPenyewaanService.getCurrentUserRole();
+      if (!mounted) return;
+      setState(() {
+        _isCashier = role == 'kasir';
+        _roleLoaded = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _roleLoaded = true);
+    }
+  }
 
   String _value(List<String> keys, String fallback) {
     for (final key in keys) {
@@ -34,32 +53,6 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
     }
 
     return fallback;
-  }
-
-  Map<String, dynamic>? _evidence(String jenis) {
-    final raw = transaction['bukti_penyewaan'];
-
-    if (raw is List) {
-      for (final item in raw) {
-        if (item is Map) {
-          final evidence = Map<String, dynamic>.from(item);
-
-          if (evidence['jenis_bukti']?.toString() == jenis) {
-            return evidence;
-          }
-        }
-      }
-    }
-
-    if (raw is Map) {
-      final evidence = Map<String, dynamic>.from(raw);
-
-      if (evidence['jenis_bukti']?.toString() == jenis) {
-        return evidence;
-      }
-    }
-
-    return null;
   }
 
   String get customerName =>
@@ -81,15 +74,6 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
     }
 
     return '$raw Jam';
-  }
-
-  int get durationHours {
-    final raw = _value(['duration', 'durasi_jam', 'durasi'], '2');
-
-    return int.tryParse(
-          RegExp(r'\d+').firstMatch(raw)?.group(0) ?? '',
-        ) ??
-        0;
   }
 
   String get amount {
@@ -131,13 +115,20 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
   String get paymentMethod =>
       _value(['payment', 'metode_pembayaran', 'metode'], 'Tunai');
 
+  List<Map<String, dynamic>> get paymentDetails {
+    final raw = transaction['payment_details'];
+    if (raw is! List) return [];
+    return raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
+  String _paymentRupiah(dynamic value) {
+    final amount = value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
+    return 'Rp${_formatRupiah(amount)}';
+  }
+
   String get transactionId => _value(['kode_transaksi', 'id'], 'TRX-001');
 
   String get transactionStatus => _value(['status'], 'Status tidak diketahui');
-
-  bool get isQRIS => paymentMethod.toLowerCase().contains('qris');
-
-  bool get needsKtp => durationHours > 6;
 
   DateTime? get transactionDateTime {
     // Waktu mulai dari database menjadi sumber utama.
@@ -237,38 +228,8 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
     }
   }
 
-  Future<String?> _getEvidenceUrl(String jenis) async {
-    final evidence = _evidence(jenis);
-
-    if (evidence == null) return null;
-
-    final path = evidence['storage_path']?.toString();
-
-    if (path == null || path.trim().isEmpty) return null;
-
-    final bucket = jenis == 'KTP' ? 'ktp-pelanggan' : 'bukti-pembayaran';
-
-    try {
-      return await supabase.storage.from(bucket).createSignedUrl(path, 600);
-    } catch (e) {
-      debugPrint('Gagal mengambil bukti $jenis: $e');
-      return null;
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-
-    _ktpUrlFuture = _getEvidenceUrl('KTP');
-    _paymentProofUrlFuture = _getEvidenceUrl('Bukti Pembayaran');
-  }
-
   @override
   Widget build(BuildContext context) {
-    final ktpAvailable = _evidence('KTP') != null;
-    final paymentProofAvailable = _evidence('Bukti Pembayaran') != null;
-
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -296,26 +257,10 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
               _buildRentalCard(),
               const SizedBox(height: 16),
               _buildPaymentCard(),
-              if (isQRIS || paymentProofAvailable) ...[
+              if (_roleLoaded && _isCashier) ...[
                 const SizedBox(height: 16),
-                _buildEvidenceCard(
-                  title: 'Bukti Pembayaran',
-                  jenis: 'Bukti Pembayaran',
-                  available: paymentProofAvailable,
-                  future: _paymentProofUrlFuture,
-                ),
+                _buildEvidenceCard(),
               ],
-              if (needsKtp || ktpAvailable) ...[
-                const SizedBox(height: 16),
-                _buildEvidenceCard(
-                  title: 'Dokumen Identitas (KTP)',
-                  jenis: 'KTP',
-                  available: ktpAvailable,
-                  future: _ktpUrlFuture,
-                ),
-              ],
-              const SizedBox(height: 16),
-              _buildInformationCard(),
             ],
           ),
         ),
@@ -452,6 +397,7 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
       children: [
         _infoRow('Unit PlayStation', playStation),
         _infoRow('Jenis PlayStation', playStationType),
+        _infoRow('Jenis sewa', _value(['rental', 'jenis_sewa'], '-')),
         _infoRow('Durasi sewa', duration),
         _infoRow('Tanggal transaksi', transactionDate),
         _infoRow('Waktu transaksi', transactionTime),
@@ -465,6 +411,20 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
       icon: CupertinoIcons.creditcard,
       children: [
         _infoRow('Metode pembayaran', paymentMethod),
+        if (paymentMethod == 'Campuran' && paymentDetails.isNotEmpty) ...[
+          _infoRow(
+            'QRIS',
+            _paymentRupiah(paymentDetails
+                .where((item) => item['metode_pembayaran'] == 'QRIS')
+                .fold<num>(0, (sum, item) => sum + (item['nominal'] as num? ?? 0))),
+          ),
+          _infoRow(
+            'Tunai',
+            _paymentRupiah(paymentDetails
+                .where((item) => item['metode_pembayaran'] == 'Tunai')
+                .fold<num>(0, (sum, item) => sum + (item['nominal'] as num? ?? 0))),
+          ),
+        ],
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(14),
@@ -502,203 +462,23 @@ class _DetailTransaksiScreenState extends State<DetailTransaksiScreen> {
     );
   }
 
-  Widget _buildEvidenceCard({
-    required String title,
-    required String jenis,
-    required bool available,
-    required Future<String?>? future,
-  }) {
+
+  Widget _buildEvidenceCard() {
+    final id = int.tryParse(
+      (transaction['database_id'] ?? transaction['id'] ?? '').toString(),
+    );
     return _sectionCard(
-      title: title,
-      icon: jenis == 'KTP' ? CupertinoIcons.person_crop_rectangle : CupertinoIcons.photo,
+      title: 'Foto KTP & Bukti Pembayaran',
+      icon: CupertinoIcons.photo,
       children: [
-        if (!available)
-          _buildEvidenceUnavailable(jenis)
+        if (id == null)
+          const Text(
+            'ID transaksi tidak tersedia untuk memuat foto.',
+            style: TextStyle(color: AppColors.muted, fontSize: 12),
+          )
         else
-          FutureBuilder<String?>(
-            future: future,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return _buildEvidenceLoading();
-              }
-
-              if (snapshot.hasError ||
-                  snapshot.data == null ||
-                  snapshot.data!.isEmpty) {
-                return _buildEvidenceError();
-              }
-
-              return Column(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: Image.network(
-                      snapshot.data!,
-                      width: double.infinity,
-                      fit: BoxFit.contain,
-                      loadingBuilder: (context, child, progress) {
-                        if (progress == null) return child;
-
-                        return _buildEvidenceLoading();
-                      },
-                      errorBuilder: (context, error, stackTrace) {
-                        return _buildEvidenceError();
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.verified_rounded,
-                        color: Color(0xFF35D995),
-                        size: 16,
-                      ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: Text(
-                          jenis == 'KTP'
-                              ? 'Dokumen KTP tersedia'
-                              : 'Bukti pembayaran tersedia',
-                          style: const TextStyle(
-                            color: Color(0xFF35D995),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          ),
+          BuktiTransaksiManager(transaksiId: id, embedded: true),
       ],
-    );
-  }
-
-  Widget _buildEvidenceLoading() {
-    return Container(
-      width: double.infinity,
-      height: 190,
-      decoration: BoxDecoration(
-        color: const Color(0xFF101E32),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: const Center(
-        child: CircularProgressIndicator.adaptive(
-valueColor: AlwaysStoppedAnimation<Color>(AppColors.cyan),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEvidenceUnavailable(String jenis) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF101E32),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          const Icon(
-            Icons.image_not_supported_outlined,
-            color: AppColors.muted,
-            size: 35,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            jenis == 'KTP'
-                ? 'Belum ada foto KTP'
-                : 'Belum ada bukti pembayaran',
-            style: const TextStyle(
-              color: AppColors.text,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEvidenceError() {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF101E32),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: const Column(
-        children: [
-          Icon(
-            CupertinoIcons.exclamationmark_triangle,
-            color: Color(0xFFFFC857),
-            size: 35,
-          ),
-          SizedBox(height: 10),
-          Text(
-            'Gambar tidak dapat ditampilkan',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.text,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          SizedBox(height: 5),
-          Text(
-            'Periksa nama bucket, lokasi file, dan izin akses penyimpanan.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 11,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInformationCard() {
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: const Color(0xFF10243B),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.border,
-        ),
-      ),
-      child: const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            CupertinoIcons.info,
-            color: AppColors.cyan,
-            size: 19,
-          ),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Admin dapat melihat informasi transaksi, bukti '
-              'pembayaran, dan dokumen identitas pelanggan. '
-              'Pengelolaan transaksi tetap dilakukan melalui '
-              'halaman yang memiliki akses sesuai peran.',
-              style: TextStyle(
-                color: AppColors.muted,
-                fontSize: 11,
-                height: 1.6,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -713,9 +493,7 @@ valueColor: AlwaysStoppedAnimation<Color>(AppColors.cyan),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: AppColors.border,
-        ),
+        border: Border.all(color: AppColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

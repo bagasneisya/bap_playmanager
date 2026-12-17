@@ -4,8 +4,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_colors.dart';
 import '../widgets/ios_widgets.dart';
+import '../widgets/password_strength.dart';
 import '../services/supabase_services.dart';
 import '../widgets/top_alert.dart';
+import 'login_screen.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -94,7 +96,12 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                 child: ElevatedButton(
                   onPressed: () {
                     Navigator.of(dialogContext).pop();
-                    Navigator.of(context).popUntil((route) => route.isFirst);
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LoginScreen(),
+                      ),
+                      (route) => false,
+                    );
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
@@ -151,9 +158,17 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                 padding: EdgeInsets.zero,
                 alignment: Alignment.centerLeft,
               ),
-              const SizedBox(height: 42),
-              Center(child: Image.asset('assets/img/logo1.png', height: 90, fit: BoxFit.contain)),
-              const SizedBox(height: 38),
+              const SizedBox(height: 8),
+              // Logo sama besar dengan logo halaman Login (180 x 180).
+              Center(
+                child: Image.asset(
+                  'assets/img/logo1.png',
+                  width: 180,
+                  height: 180,
+                  fit: BoxFit.contain,
+                ),
+              ),
+              const SizedBox(height: 20),
               const Text('Buat Password Baru', style: TextStyle(color: AppColors.text, fontSize: 26, fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
               const Text(
@@ -171,6 +186,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                 decoration: _decoration('Masukkan password baru', showPassword, () => setState(() => showPassword = !showPassword)),
                 style: const TextStyle(color: AppColors.text, fontSize: 14),
               ),
+              PasswordStrengthMeter(controller: passwordController),
               const SizedBox(height: 20),
               const Text('Konfirmasi Password', style: TextStyle(color: AppColors.text, fontSize: 13, fontWeight: FontWeight.w600)),
               const SizedBox(height: 10),

@@ -3,7 +3,6 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../theme/app_colors.dart';
-import 'detail_transaksi_screen.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/period_filter.dart';
 import '../../widgets/top_alert.dart';
@@ -27,7 +26,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
   // Filter transaksi pelanggan.
   final List<String> selectedUnits = [];
-  final List<String> selectedTypes = [];
   final List<String> selectedRentals = [];
   final List<String> selectedPayments = [];
 
@@ -35,8 +33,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
   DateTime incomeDate = DateTime.now();
 
   // Filter tab pengeluaran.
-  final TextEditingController expenseSearchController =
-      TextEditingController();
+  final TextEditingController expenseSearchController = TextEditingController();
   String expenseSearch = '';
   String expensePeriod = PeriodRange.all;
   DateTime expenseDate = DateTime.now();
@@ -163,12 +160,29 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
     return toInt(matches.first['nominal']);
   }
 
+  // Mendapatkan nilai pemasukan dari rincian pembayaran Tunai/QRIS.
+  // Data transaksi lama yang belum memiliki detail tetap memakai metode lama.
+  int _paymentAmountForSource(Map<String, dynamic> item, String source) {
+    final details = nestedList(item['payment_details']);
+    if (details.isNotEmpty) {
+      return details.where((detail) {
+        return detail['metode_pembayaran']?.toString() == source;
+      }).fold<int>(0, (total, detail) => total + toInt(detail['nominal']));
+    }
+
+    final method = item['metode_pembayaran']?.toString();
+    final matches = method == source || (source == 'QRIS' && method == 'DANA');
+    return matches ? toInt(item['total_harga']) : 0;
+  }
+
   int _incomeBySource(String source) {
     return transactions.where((item) {
       return item['status_pembayaran'] == 'Lunas' &&
-          item['status'] != 'Dibatalkan' &&
-          item['metode_pembayaran'] == source;
-    }).fold<int>(0, (total, item) => total + toInt(item['total_harga']));
+          item['status'] != 'Dibatalkan';
+    }).fold<int>(
+      0,
+      (total, item) => total + _paymentAmountForSource(item, source),
+    );
   }
 
   int _expenseBySource(String source) {
@@ -217,12 +231,14 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
     try {
       final results = await Future.wait([
-        supabase.from('transaksi').select('''
+        supabase
+            .from('transaksi')
+            .select('''
           *,
-          pelanggan(nama),
-          ps(nomor, jenis),
-          bukti_penyewaan(jenis_bukti, storage_path)
-        ''').order('waktu_mulai', ascending: false),
+          pelanggan(nama, nomor_telepon),
+          ps(nomor, jenis)
+        ''')
+            .order('waktu_mulai', ascending: false),
         supabase
             .from('pengeluaran')
             .select()
@@ -235,6 +251,22 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       ]);
 
       final transactionRows = List<Map<String, dynamic>>.from(results[0]);
+      final transactionIds = transactionRows
+          .map((row) => toInt(row['id']))
+          .where((id) => id > 0)
+          .toList();
+      final paymentRows = transactionIds.isEmpty
+          ? <dynamic>[]
+          : await supabase
+              .from('detail_pembayaran')
+              .select('transaksi_id, metode_pembayaran, nominal')
+              .inFilter('transaksi_id', transactionIds);
+      final groupedPayments = <int, List<Map<String, dynamic>>>{};
+      for (final value in paymentRows) {
+        final detail = Map<String, dynamic>.from(value as Map);
+        groupedPayments.putIfAbsent(toInt(detail['transaksi_id']), () => [])
+            .add(detail);
+      }
 
       final expenseRows = List<Map<String, dynamic>>.from(results[1]);
 
@@ -244,29 +276,34 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       final formattedTransactions = transactionRows.map((row) {
         final customer = nestedMap(row['pelanggan']);
         final ps = nestedMap(row['ps']);
-        final evidence = nestedList(row['bukti_penyewaan']);
+        final startTime = row['waktu_mulai'];
 
+        // Mengambil durasi transaksi dari database.
         final durationHours = toInt(row['durasi_jam']);
 
-        final hasKtp = evidence.any(
-          (item) => item['jenis_bukti'] == 'KTP',
+        final paymentDetails =
+            groupedPayments[toInt(row['id'])] ?? <Map<String, dynamic>>[];
+        final hasCashDetail = paymentDetails.any(
+          (detail) => detail['metode_pembayaran'] == 'Tunai',
         );
-
-        final hasPaymentProof = evidence.any(
-          (item) => item['jenis_bukti'] == 'Bukti Pembayaran',
+        final hasQrisDetail = paymentDetails.any(
+          (detail) => detail['metode_pembayaran'] == 'QRIS',
         );
-
-        final startTime = row['waktu_mulai'];
+        final paymentLabel = hasCashDetail && hasQrisDetail
+            ? 'Campuran'
+            : (row['metode_pembayaran'] ?? '-').toString();
 
         return <String, dynamic>{
           ...row,
+          'payment_details': paymentDetails,
 
           // Data pelanggan
           'name': customer['nama'] ?? 'Pelanggan',
-          'phone': '-',
+          'phone': customer['nomor_telepon'] ?? '-',
 
           // Identitas transaksi
           'id': row['kode_transaksi'] ?? row['id'].toString(),
+          'database_id': row['id'],
 
           // Data unit
           'unit': ps['nomor'] ?? '-',
@@ -278,22 +315,11 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           // Durasi dan pembayaran
           'duration': '$durationHours jam',
           'amount': toInt(row['total_harga']),
-          'payment': row['metode_pembayaran'] ?? '-',
+          'payment': paymentLabel,
 
           // Tanggal dan waktu
           'time': formatTime(startTime),
           'date': formatDate(startTime),
-
-          // Informasi KTP
-          'ktpRequired': durationHours > 6,
-          'ktp': hasKtp,
-          'hasKtp': hasKtp,
-
-          // Bukti pembayaran
-          'hasPaymentProof': hasPaymentProof,
-
-          // Relasi bukti tetap disimpan untuk halaman detail
-          'bukti_penyewaan': evidence,
         };
       }).toList();
 
@@ -345,26 +371,31 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
   // FILTER TRANSAKSI
   // ============================================================
 
-  List<String> get unitOptions {
-    final units = transactions
-        .map((item) => item['unit'].toString())
-        .where((unit) => unit != '-')
-        .toSet()
-        .toList();
-
-    units.sort();
-    return units;
+  // Satu pilihan filter mewakili satu data unit PS: nomor + tipe.
+  String _unitFilterLabel(Map<String, dynamic> item) {
+    final nomor = item['unit']?.toString() ?? '-';
+    final tipe = item['type']?.toString() ?? '-';
+    return '$nomor · $tipe';
   }
 
-  List<String> get typeOptions {
-    final types = transactions
-        .map((item) => item['type'].toString())
-        .where((type) => type != '-')
+  int _unitFilterNumber(String value) {
+    final match = RegExp(r'\d+').firstMatch(value);
+    return int.tryParse(match?.group(0) ?? '') ?? 1 << 30;
+  }
+
+  List<String> get unitOptions {
+    final options = transactions
+        .map(_unitFilterLabel)
+        .where((label) => !label.startsWith('- ·') && !label.endsWith('· -'))
         .toSet()
         .toList();
 
-    types.sort();
-    return types;
+    options.sort((a, b) {
+      final numberCompare = _unitFilterNumber(a)
+          .compareTo(_unitFilterNumber(b));
+      return numberCompare != 0 ? numberCompare : a.compareTo(b);
+    });
+    return options;
   }
 
   List<Map<String, dynamic>> get filteredTransactions {
@@ -373,19 +404,18 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
       final matchesSearch =
           item['name'].toString().toLowerCase().contains(query) ||
-              item['unit'].toString().toLowerCase().contains(query) ||
-              item['id'].toString().toLowerCase().contains(query);
+          item['unit'].toString().toLowerCase().contains(query) ||
+          item['id'].toString().toLowerCase().contains(query);
 
       final matchesUnit =
-          selectedUnits.isEmpty || selectedUnits.contains(item['unit']);
-
-      final matchesType =
-          selectedTypes.isEmpty || selectedTypes.contains(item['type']);
+          selectedUnits.isEmpty ||
+          selectedUnits.contains(_unitFilterLabel(item));
 
       final matchesRental =
           selectedRentals.isEmpty || selectedRentals.contains(item['rental']);
 
-      final matchesPayment = selectedPayments.isEmpty ||
+      final matchesPayment =
+          selectedPayments.isEmpty ||
           selectedPayments.contains(item['payment']);
 
       final matchesPeriod = PeriodRange.contains(
@@ -396,7 +426,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
       return matchesSearch &&
           matchesUnit &&
-          matchesType &&
           matchesRental &&
           matchesPayment &&
           matchesPeriod;
@@ -407,7 +436,8 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
     final query = expenseSearch.trim().toLowerCase();
 
     return expenses.where((item) {
-      final matchesSearch = query.isEmpty ||
+      final matchesSearch =
+          query.isEmpty ||
           item['title'].toString().toLowerCase().contains(query) ||
           item['payment'].toString().toLowerCase().contains(query) ||
           item['amount'].toString().contains(query) ||
@@ -436,7 +466,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
   void resetFilters() {
     setState(() {
       selectedUnits.clear();
-      selectedTypes.clear();
       selectedRentals.clear();
       selectedPayments.clear();
       incomePeriod = PeriodRange.all;
@@ -451,7 +480,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
   void showFilters() {
     final tempUnits = List<String>.from(selectedUnits);
-    final tempTypes = List<String>.from(selectedTypes);
     final tempRentals = List<String>.from(selectedRentals);
     final tempPayments = List<String>.from(selectedPayments);
     String tempPeriod = incomePeriod;
@@ -468,10 +496,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       if (options.isEmpty) {
         return Text(
           emptyText,
-          style: const TextStyle(
-            color: AppColors.muted,
-            fontSize: 11,
-          ),
+          style: const TextStyle(color: AppColors.muted, fontSize: 11),
         );
       }
 
@@ -504,9 +529,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       useSafeArea: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(18),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
       builder: (sheetContext) {
         return StatefulBuilder(
@@ -545,7 +568,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                           onTap: () {
                             setSheetState(() {
                               tempUnits.clear();
-                              tempTypes.clear();
                               tempRentals.clear();
                               tempPayments.clear();
                               tempPeriod = PeriodRange.all;
@@ -605,25 +627,14 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                     ),
                     const SizedBox(height: 22),
 
-                    // NOMOR PS
-                    _filterHeading('Nomor PS'),
+                    // SATU FILTER UNTUK NOMOR DAN TIPE UNIT PS
+                    _filterHeading('Unit PlayStation'),
                     const SizedBox(height: 10),
                     chipGroup(
                       options: unitOptions,
                       selectedList: tempUnits,
                       setSheetState: setSheetState,
                       emptyText: 'Belum ada data unit PS.',
-                    ),
-                    const SizedBox(height: 20),
-
-                    // TIPE PS
-                    _filterHeading('Tipe PS'),
-                    const SizedBox(height: 10),
-                    chipGroup(
-                      options: typeOptions,
-                      selectedList: tempTypes,
-                      setSheetState: setSheetState,
-                      emptyText: 'Belum ada data tipe PS.',
                     ),
                     const SizedBox(height: 20),
 
@@ -643,7 +654,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                     _filterHeading('Pembayaran'),
                     const SizedBox(height: 10),
                     chipGroup(
-                      options: const ['QRIS', 'Tunai'],
+                      options: const ['QRIS', 'Tunai', 'Campuran'],
                       selectedList: tempPayments,
                       setSheetState: setSheetState,
                     ),
@@ -657,10 +668,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                             selectedUnits
                               ..clear()
                               ..addAll(tempUnits);
-
-                            selectedTypes
-                              ..clear()
-                              ..addAll(tempTypes);
 
                             selectedRentals
                               ..clear()
@@ -686,9 +693,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                         ),
                         child: const Text(
                           'Terapkan Filter',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                          ),
+                          style: TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
                     ),
@@ -699,32 +704,6 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           },
         );
       },
-    );
-  }
-
-  // ============================================================
-  // DETAIL TRANSAKSI
-  // ============================================================
-
-  void showTransactionDetail(
-    Map<String, dynamic> transaction,
-  ) {
-    final detailData = <String, dynamic>{
-      ...transaction,
-      'amount': rupiah(toInt(transaction['amount'])),
-      'date': transaction['date'] ?? '-',
-      'time': transaction['time'] ?? '-',
-    };
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) {
-          return DetailTransaksiScreen(
-            transaction: detailData,
-          );
-        },
-      ),
     );
   }
 
@@ -747,9 +726,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(18),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
       builder: (sheetContext) {
         return StatefulBuilder(
@@ -791,12 +768,8 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                     const SizedBox(height: 9),
                     TextField(
                       controller: titleController,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                      ),
-                      decoration: _inputDecoration(
-                        'Contoh: Beli perlengkapan',
-                      ),
+                      style: const TextStyle(color: AppColors.text),
+                      decoration: _inputDecoration('Contoh: Beli perlengkapan'),
                     ),
                     const SizedBox(height: 18),
                     _filterHeading('Sumber Pembayaran'),
@@ -816,9 +789,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                       controller: amountController,
                       keyboardType: TextInputType.number,
                       inputFormatters: const [RupiahInputFormatter()],
-                      style: const TextStyle(
-                        color: AppColors.text,
-                      ),
+                      style: const TextStyle(color: AppColors.text),
                       decoration: _inputDecoration('Contoh: 15.000'),
                     ),
                     const SizedBox(height: 22),
@@ -830,7 +801,9 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                               final title = titleController.text.trim();
 
                               final amount = int.tryParse(
-                                amountController.text.replaceAll('.', '').trim(),
+                                amountController.text
+                                    .replaceAll('.', '')
+                                    .trim(),
                               );
 
                               if (title.isEmpty ||
@@ -844,9 +817,11 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                 return;
                               }
 
-                              final availableBalance =
-                                  payment == 'Tunai' ? cashBalance : danaBalance;
-                              if (availableBalance < 0 || amount > availableBalance) {
+                              final availableBalance = payment == 'Tunai'
+                                  ? cashBalance
+                                  : danaBalance;
+                              if (availableBalance < 0 ||
+                                  amount > availableBalance) {
                                 if (!sheetContext.mounted) return;
                                 TopAlert.auto(
                                   sheetContext,
@@ -861,7 +836,10 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                               if (userId == null) {
                                 if (!sheetContext.mounted) return;
 
-                                TopAlert.auto(sheetContext, 'Sesi admin tidak ditemukan.');
+                                TopAlert.auto(
+                                  sheetContext,
+                                  'Sesi admin tidak ditemukan.',
+                                );
                                 return;
                               }
 
@@ -890,7 +868,10 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
 
                                 if (!mounted) return;
 
-                                TopAlert.auto(this.context, 'Pengeluaran berhasil disimpan.');
+                                TopAlert.auto(
+                                  this.context,
+                                  'Pengeluaran berhasil disimpan.',
+                                );
                               } catch (error) {
                                 if (!sheetContext.mounted) return;
 
@@ -898,7 +879,10 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                   isSaving = false;
                                 });
 
-                                TopAlert.auto(sheetContext, 'Gagal menyimpan pengeluaran: $error');
+                                TopAlert.auto(
+                                  sheetContext,
+                                  'Gagal menyimpan pengeluaran: $error',
+                                );
                               }
                             },
                     ),
@@ -920,15 +904,12 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
   // ============================================================
 
   Widget buildTransactionCard(Map<String, dynamic> item) {
-    final payment = item['payment'].toString();
-    final isQRIS = payment == 'QRIS';
-
-    final ktpRequired = item['ktpRequired'] == true;
-    final ktpAvailable = item['hasKtp'] == true;
+    final payment = item['payment']?.toString() ?? '-';
 
     return Container(
+      width: double.infinity,
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
@@ -937,11 +918,14 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Nama pelanggan dan metode pembayaran.
           Row(
             children: [
               Expanded(
                 child: Text(
-                  item['name'].toString(),
+                  item['name']?.toString() ?? 'Pelanggan',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: AppColors.text,
                     fontSize: 14,
@@ -952,38 +936,89 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
               _paymentBadge(payment),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            'ID: ${item['id']}',
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 10,
-            ),
-          ),
-          const SizedBox(height: 13),
+          const SizedBox(height: 8),
+
+          // Informasi transaksi dibuat sama seperti kartu Riwayat Kasir.
+          _transactionInfoLine('ID Transaksi', item['id']?.toString() ?? '-'),
+          const SizedBox(height: 5),
+          _transactionInfoLine('Telepon', item['phone']?.toString() ?? '-'),
+          if (payment == 'Campuran') ...[
+            const SizedBox(height: 10),
+            _paymentBreakdown(item),
+          ],
+          const SizedBox(height: 12),
+          Container(height: 1, color: AppColors.border),
+          const SizedBox(height: 10),
+
+          // Detail unit di kiri dan nominal di tengah kolom kanan.
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
-                child: Text(
-                  '${item['unit']} · ${item['type']} · ${item['duration']}',
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
-                  ),
+                flex: 6,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Nomor PS  ${item['unit']?.toString() ?? '-'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.text,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Tipe PS  ${item['type']?.toString() ?? '-'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 10,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Durasi  ${item['duration']?.toString() ?? '-'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Text(
-                rupiah(toInt(item['amount'])),
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 4,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      rupiah(toInt(item['amount'])),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: AppColors.text,
+                        fontSize: 15,
+                        height: 1.0,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 9),
+          const SizedBox(height: 10),
+
+          // Tanggal dan waktu transaksi.
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const Icon(
                 CupertinoIcons.clock,
@@ -991,87 +1026,15 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                 size: 13,
               ),
               const SizedBox(width: 5),
-              Text(
-                '${item['date']} · ${item['time']}',
-                style: const TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 10,
+              Expanded(
+                child: Text(
+                  '${item['date']?.toString() ?? '-'} · ${item['time']?.toString() ?? '-'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.muted, fontSize: 10),
                 ),
               ),
             ],
-          ),
-          if (isQRIS) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(
-                  CupertinoIcons.doc_text,
-                  color: item['hasPaymentProof'] == true
-                      ? AppColors.cyan
-                      : AppColors.muted,
-                  size: 15,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  item['hasPaymentProof'] == true
-                      ? 'Bukti pembayaran tersedia'
-                      : 'Belum ada bukti pembayaran',
-                  style: TextStyle(
-                    color: item['hasPaymentProof'] == true
-                        ? AppColors.cyan
-                        : AppColors.muted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ],
-          const SizedBox(height: 12),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 9,
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceLight,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Text(
-              !ktpRequired
-                  ? 'KTP tidak diwajibkan untuk durasi ini'
-                  : ktpAvailable
-                      ? 'KTP wajib · Foto sudah tersedia'
-                      : 'KTP wajib · Foto belum tersedia',
-              style: TextStyle(
-                color: ktpRequired && !ktpAvailable
-                    ? AppColors.expense
-                    : AppColors.muted,
-                fontSize: 10,
-              ),
-            ),
-          ),
-          const SizedBox(height: 11),
-          SizedBox(
-            width: double.infinity,
-            height: 38,
-            child: OutlinedButton(
-              onPressed: () => showTransactionDetail(item),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.cyan,
-                side: const BorderSide(
-                  color: AppColors.border,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-              ),
-              child: const Text(
-                'Lihat detail transaksi',
-                style: TextStyle(fontSize: 11),
-              ),
-            ),
           ),
         ],
       ),
@@ -1097,12 +1060,12 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: AppColors.expense.withValues(alpha: 0.12),
+              color: const Color(0xFFEF5350).withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(18),
             ),
             child: const Icon(
               CupertinoIcons.bag,
-              color: AppColors.expense,
+              color: Color(0xFFEF5350),
               size: 20,
             ),
           ),
@@ -1122,10 +1085,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                 const SizedBox(height: 6),
                 Text(
                   '${item['payment']} · ${item['date']} · ${item['time']}',
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 10,
-                  ),
+                  style: const TextStyle(color: AppColors.muted, fontSize: 10),
                 ),
               ],
             ),
@@ -1133,7 +1093,8 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           Text(
             '−${rupiah(toInt(item['amount']))}',
             style: const TextStyle(
-              color: AppColors.expense,
+              // Sama cerahnya dengan garis kartu total pengeluaran.
+              color: Color(0xFFEF5350),
               fontSize: 13,
               fontWeight: FontWeight.bold,
             ),
@@ -1198,18 +1159,12 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           const SizedBox(height: 12),
           Text(
             item['description'].toString(),
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 11,
-            ),
+            style: const TextStyle(color: AppColors.muted, fontSize: 11),
           ),
           const SizedBox(height: 8),
           Text(
             '${item['date']} · ${item['time']}',
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 10,
-            ),
+            style: const TextStyle(color: AppColors.muted, fontSize: 10),
           ),
         ],
       ),
@@ -1228,19 +1183,23 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       (sum, item) => sum + toInt(item['amount']),
     );
 
-    final filteredCash = filtered
-        .where((item) => item['payment'] == 'Tunai')
-        .fold<int>(0, (sum, item) => sum + toInt(item['amount']));
+    final filteredCash = filtered.fold<int>(
+      0,
+      (sum, item) => sum + _paymentAmountForSource(item, 'Tunai'),
+    );
 
-    final filteredQRIS = filtered
-        .where((item) => item['payment'] == 'QRIS')
-        .fold<int>(0, (sum, item) => sum + toInt(item['amount']));
+    final filteredQRIS = filtered.fold<int>(
+      0,
+      (sum, item) => sum + _paymentAmountForSource(item, 'QRIS'),
+    );
 
-    final filteredCashCount =
-        filtered.where((item) => item['payment'] == 'Tunai').length;
+    final filteredCashCount = filtered
+        .where((item) => _paymentAmountForSource(item, 'Tunai') > 0)
+        .length;
 
-    final filteredQRISCount =
-        filtered.where((item) => item['payment'] == 'QRIS').length;
+    final filteredQRISCount = filtered
+        .where((item) => _paymentAmountForSource(item, 'QRIS') > 0)
+        .length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1273,16 +1232,10 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
               searchQuery = value;
             });
           },
-          style: const TextStyle(
-            color: AppColors.text,
-            fontSize: 12,
-          ),
+          style: const TextStyle(color: AppColors.text, fontSize: 12),
           decoration: InputDecoration(
             hintText: 'Cari nama pelanggan atau unit PS',
-            hintStyle: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 11,
-            ),
+            hintStyle: const TextStyle(color: AppColors.muted, fontSize: 11),
             prefixIcon: const Icon(
               CupertinoIcons.search,
               color: AppColors.muted,
@@ -1290,20 +1243,14 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
             ),
             filled: true,
             fillColor: AppColors.surface,
-            contentPadding: const EdgeInsets.symmetric(
-              vertical: 13,
-            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 13),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(18),
-              borderSide: const BorderSide(
-                color: AppColors.border,
-              ),
+              borderSide: const BorderSide(color: AppColors.border),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(18),
-              borderSide: const BorderSide(
-                color: AppColors.primary,
-              ),
+              borderSide: const BorderSide(color: AppColors.primary),
             ),
           ),
         ),
@@ -1322,10 +1269,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
             ),
             const Text(
               'Terbaru',
-              style: TextStyle(
-                color: AppColors.muted,
-                fontSize: 11,
-              ),
+              style: TextStyle(color: AppColors.muted, fontSize: 11),
             ),
           ],
         ),
@@ -1353,9 +1297,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
     // Tanggal otomatis terisi hari ini, bisa diganti jika perlu.
     DateTime entryDate = DateTime.now();
 
-    final descriptionController = TextEditingController(
-      text: 'Persediaan uang kembalian',
-    );
+    final descriptionController = TextEditingController();
     final amountController = TextEditingController();
 
     try {
@@ -1364,15 +1306,14 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
         isScrollControlled: true,
         backgroundColor: AppColors.surface,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(18),
-          ),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
         ),
         builder: (sheetContext) {
           return StatefulBuilder(
             builder: (context, setSheetState) {
-              final fromBalance =
-                  fromSource == 'Tunai' ? cashBalance : danaBalance;
+              final fromBalance = fromSource == 'Tunai'
+                  ? cashBalance
+                  : danaBalance;
 
               return Padding(
                 padding: EdgeInsets.fromLTRB(
@@ -1399,10 +1340,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                       const SizedBox(height: 7),
                       const Text(
                         'Pindahkan saldo tanpa mengubah total uang.',
-                        style: TextStyle(
-                          color: AppColors.muted,
-                          fontSize: 12,
-                        ),
+                        style: TextStyle(color: AppColors.muted, fontSize: 12),
                       ),
                       const SizedBox(height: 22),
                       _filterHeading('Tanggal'),
@@ -1475,7 +1413,9 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                         controller: descriptionController,
                         enabled: !isSaving,
                         style: const TextStyle(color: AppColors.text),
-                        decoration: _inputDecoration('Keterangan transfer'),
+                        decoration: _inputDecoration(
+                          'Contoh: Persediaan uang kembalian',
+                        ),
                       ),
                       const SizedBox(height: 18),
                       _filterHeading('Nominal Transfer'),
@@ -1490,8 +1430,9 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                       ),
                       const SizedBox(height: 22),
                       _primaryButton(
-                        label:
-                            isSaving ? 'Memproses...' : 'Konfirmasi Transfer',
+                        label: isSaving
+                            ? 'Memproses...'
+                            : 'Konfirmasi Transfer',
                         icon: CupertinoIcons.arrow_swap,
                         onPressed: isSaving
                             ? () {}
@@ -1503,17 +1444,26 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                 );
 
                                 if (amount == null || amount <= 0) {
-                                  TopAlert.auto(sheetContext, 'Masukkan nominal transfer yang valid.');
+                                  TopAlert.auto(
+                                    sheetContext,
+                                    'Masukkan nominal transfer yang valid.',
+                                  );
                                   return;
                                 }
 
                                 if (amount > fromBalance) {
-                                  TopAlert.auto(sheetContext, 'Saldo sumber tidak mencukupi.');
+                                  TopAlert.auto(
+                                    sheetContext,
+                                    'Saldo sumber tidak mencukupi.',
+                                  );
                                   return;
                                 }
 
                                 if (supabase.auth.currentUser == null) {
-                                  TopAlert.auto(sheetContext, 'Sesi Admin tidak ditemukan.');
+                                  TopAlert.auto(
+                                    sheetContext,
+                                    'Sesi Admin tidak ditemukan.',
+                                  );
                                   return;
                                 }
 
@@ -1526,7 +1476,11 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                       'p_sumber_saldo': fromSource,
                                       'p_nominal': amount,
                                       'p_keterangan':
-                                          descriptionController.text.trim(),
+                                          descriptionController.text
+                                              .trim()
+                                              .isEmpty
+                                          ? 'Transfer saldo'
+                                          : descriptionController.text.trim(),
                                       'p_created_at': DateStamp.iso(entryDate),
                                     },
                                   );
@@ -1544,7 +1498,10 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                                 } catch (error) {
                                   if (!sheetContext.mounted) return;
                                   setSheetState(() => isSaving = false);
-                                  TopAlert.auto(sheetContext, 'Gagal menyimpan transfer: $error');
+                                  TopAlert.auto(
+                                    sheetContext,
+                                    'Gagal menyimpan transfer: $error',
+                                  );
                                 }
                               },
                       ),
@@ -1569,10 +1526,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
   Widget _buildExpenseTab() {
     final list = filteredExpenses;
 
-    final total = list.fold<int>(
-      0,
-      (sum, item) => sum + toInt(item['amount']),
-    );
+    final total = list.fold<int>(0, (sum, item) => sum + toInt(item['amount']));
 
     final cash = list
         .where((item) => item['payment'] == 'Tunai')
@@ -1640,10 +1594,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
             ),
             Text(
               '${list.length} catatan',
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontSize: 11,
-              ),
+              style: const TextStyle(color: AppColors.muted, fontSize: 11),
             ),
           ],
         ),
@@ -1715,10 +1666,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
             ),
             Text(
               '${list.length} transfer',
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontSize: 11,
-              ),
+              style: const TextStyle(color: AppColors.muted, fontSize: 11),
             ),
           ],
         ),
@@ -1740,18 +1688,12 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           decoration: BoxDecoration(
             color: AppColors.cyan.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: AppColors.cyan.withValues(alpha: 0.25),
-            ),
+            border: Border.all(color: AppColors.cyan.withValues(alpha: 0.25)),
           ),
           child: const Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                CupertinoIcons.info,
-                color: AppColors.cyan,
-                size: 18,
-              ),
+              Icon(CupertinoIcons.info, color: AppColors.cyan, size: 18),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -1798,10 +1740,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
         children: [
           const Text(
             'Total pemasukan',
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: 11,
-            ),
+            style: TextStyle(color: AppColors.muted, fontSize: 11),
           ),
           const SizedBox(height: 9),
           Text(
@@ -1815,26 +1754,16 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
           const SizedBox(height: 5),
           Text(
             '$count transaksi pelanggan',
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 10,
-            ),
+            style: const TextStyle(color: AppColors.muted, fontSize: 10),
           ),
           const SizedBox(height: 16),
-          const Divider(
-            color: AppColors.border,
-            height: 1,
-          ),
+          const Divider(color: AppColors.border, height: 1),
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(
-                child: _smallTotal('Tunai', cash, cashCount),
-              ),
+              Expanded(child: _smallTotal('Tunai', cash, cashCount)),
               const SizedBox(width: 12),
-              Expanded(
-                child: _smallTotal('QRIS', dana, danaCount),
-              ),
+              Expanded(child: _smallTotal('QRIS', dana, danaCount)),
             ],
           ),
         ],
@@ -1848,10 +1777,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       children: [
         Text(
           '$title · $count transaksi',
-          style: const TextStyle(
-            color: AppColors.muted,
-            fontSize: 9,
-          ),
+          style: const TextStyle(color: AppColors.muted, fontSize: 9),
         ),
         const SizedBox(height: 6),
         Text(
@@ -1913,10 +1839,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
               Expanded(
                 child: Text(
                   unit,
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 11,
-                  ),
+                  style: const TextStyle(color: AppColors.muted, fontSize: 11),
                 ),
               ),
               Text(
@@ -1966,10 +1889,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
         children: [
           Text(
             title,
-            style: const TextStyle(
-              color: AppColors.muted,
-              fontSize: 11,
-            ),
+            style: const TextStyle(color: AppColors.muted, fontSize: 11),
           ),
           const SizedBox(height: 9),
           Text(
@@ -1981,19 +1901,11 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
             ),
           ),
           const SizedBox(height: 15),
-          const Divider(
-            color: AppColors.border,
-            height: 1,
-          ),
+          const Divider(color: AppColors.border, height: 1),
           const SizedBox(height: 13),
           Row(
             children: [
-              Expanded(
-                child: _smallDetail(
-                  firstLabel,
-                  rupiah(firstAmount),
-                ),
-              ),
+              Expanded(child: _smallDetail(firstLabel, rupiah(firstAmount))),
               if (secondLabel != null) ...[
                 const SizedBox(width: 10),
                 Expanded(
@@ -2018,10 +1930,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: AppColors.muted,
-            fontSize: 10,
-          ),
+          style: const TextStyle(color: AppColors.muted, fontSize: 10),
         ),
         const SizedBox(height: 5),
         Text(
@@ -2046,19 +1955,14 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
         Expanded(
           child: OutlinedButton.icon(
             onPressed: showFilters,
-            icon: const Icon(
-              CupertinoIcons.slider_horizontal_3,
-              size: 17,
-            ),
+            icon: const Icon(CupertinoIcons.slider_horizontal_3, size: 17),
             label: const Text(
               'Filter transaksi',
               style: TextStyle(fontSize: 11),
             ),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.text,
-              side: const BorderSide(
-                color: AppColors.border,
-              ),
+              side: const BorderSide(color: AppColors.border),
               minimumSize: const Size.fromHeight(43),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(18),
@@ -2084,16 +1988,10 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
     return TextField(
       controller: controller,
       onChanged: onChanged,
-      style: const TextStyle(
-        color: AppColors.text,
-        fontSize: 12,
-      ),
+      style: const TextStyle(color: AppColors.text, fontSize: 12),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(
-          color: AppColors.muted,
-          fontSize: 11,
-        ),
+        hintStyle: const TextStyle(color: AppColors.muted, fontSize: 11),
         prefixIcon: const Icon(
           CupertinoIcons.search,
           color: AppColors.muted,
@@ -2128,23 +2026,87 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
   // BADGE PEMBAYARAN
   // ============================================================
 
-  Widget _paymentBadge(String payment) {
-    final isQRIS = payment == 'QRIS';
+  Widget _transactionInfoLine(String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 82,
+          child: Text(
+            label,
+            style: const TextStyle(color: AppColors.muted, fontSize: 10),
+          ),
+        ),
+        const Text(
+          ': ',
+          style: TextStyle(color: AppColors.muted, fontSize: 10),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.muted, fontSize: 10),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _paymentBreakdown(Map<String, dynamic> item) {
+    final details = nestedList(item['payment_details']);
+    if (details.isEmpty) return const SizedBox.shrink();
+
+    final cash = details.where((detail) => detail['metode_pembayaran'] == 'Tunai')
+        .fold<int>(0, (sum, detail) => sum + toInt(detail['nominal']));
+    final qris = details.where((detail) => detail['metode_pembayaran'] == 'QRIS')
+        .fold<int>(0, (sum, detail) => sum + toInt(detail['nominal']));
 
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 5,
-      ),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
       decoration: BoxDecoration(
-        color: (isQRIS ? AppColors.cyan : AppColors.success)
-            .withValues(alpha: 0.12),
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.8)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(CupertinoIcons.qrcode, color: AppColors.cyan, size: 14),
+              const SizedBox(width: 7),
+              const Expanded(child: Text('QRIS', style: TextStyle(color: AppColors.muted, fontSize: 10))),
+              Text(rupiah(qris), style: const TextStyle(color: AppColors.text, fontSize: 10, fontWeight: FontWeight.w700)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(Icons.payments_outlined, color: AppColors.success, size: 14),
+              const SizedBox(width: 7),
+              const Expanded(child: Text('Tunai', style: TextStyle(color: AppColors.muted, fontSize: 10))),
+              Text(rupiah(cash), style: const TextStyle(color: AppColors.text, fontSize: 10, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _paymentBadge(String payment) {
+    final color = payment == 'Tunai' ? AppColors.success : AppColors.cyan;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Text(
         payment,
         style: TextStyle(
-          color: isQRIS ? AppColors.cyan : AppColors.success,
+          color: color,
           fontSize: 10,
           fontWeight: FontWeight.bold,
         ),
@@ -2175,10 +2137,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 13,
-          vertical: 10,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
         decoration: BoxDecoration(
           color: selected
               ? AppColors.primary.withValues(alpha: 0.14)
@@ -2203,27 +2162,17 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
   InputDecoration _inputDecoration(String hint) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: const TextStyle(
-        color: AppColors.muted,
-        fontSize: 12,
-      ),
+      hintStyle: const TextStyle(color: AppColors.muted, fontSize: 12),
       filled: true,
       fillColor: AppColors.surfaceLight,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 15,
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(
-          color: AppColors.border,
-        ),
+        borderSide: const BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
-        borderSide: const BorderSide(
-          color: AppColors.primary,
-        ),
+        borderSide: const BorderSide(color: AppColors.primary),
       ),
     );
   }
@@ -2238,16 +2187,10 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       height: 49,
       child: ElevatedButton.icon(
         onPressed: onPressed,
-        icon: Icon(
-          icon ?? CupertinoIcons.check_mark,
-          size: 18,
-        ),
+        icon: Icon(icon ?? CupertinoIcons.check_mark, size: 18),
         label: Text(
           label,
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-          ),
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
         ),
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
@@ -2261,10 +2204,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
     );
   }
 
-  Widget _emptyState(
-    String title,
-    String description,
-  ) {
+  Widget _emptyState(String title, String description) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(25),
@@ -2275,11 +2215,7 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
       ),
       child: Column(
         children: [
-          const Icon(
-            CupertinoIcons.tray,
-            color: AppColors.muted,
-            size: 35,
-          ),
+          const Icon(CupertinoIcons.tray, color: AppColors.muted, size: 35),
           const SizedBox(height: 12),
           Text(
             title,
@@ -2342,8 +2278,9 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                     border: Border.all(color: AppColors.border),
                   ),
                   child: Row(
-                    children:
-                        ['Pelanggan', 'Pengeluaran', 'Transfer'].map((tab) {
+                    children: ['Pelanggan', 'Pengeluaran', 'Transfer'].map((
+                      tab,
+                    ) {
                       final selected = selectedTab == tab;
                       return Expanded(
                         child: GestureDetector(
@@ -2365,8 +2302,9 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                               child: Text(
                                 tab,
                                 style: TextStyle(
-                                  color:
-                                      selected ? Colors.white : AppColors.muted,
+                                  color: selected
+                                      ? Colors.white
+                                      : AppColors.muted,
                                   fontSize: 10,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -2384,68 +2322,65 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                 child: isLoading
                     ? const Center(
                         child: CircularProgressIndicator.adaptive(
-valueColor: AlwaysStoppedAnimation<Color>(AppColors.cyan),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            AppColors.cyan,
+                          ),
                         ),
                       )
                     : errorMessage != null
-                        ? Center(
-                            child: Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    CupertinoIcons.exclamationmark_circle,
-                                    color: AppColors.expense,
-                                    size: 38,
-                                  ),
-                                  const SizedBox(height: 12),
-                                  const Text(
-                                    'Gagal memuat riwayat',
-                                    style: TextStyle(
-                                      color: AppColors.text,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    errorMessage!,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: AppColors.muted,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  OutlinedButton.icon(
-                                    onPressed: loadHistory,
-                                    icon: const Icon(CupertinoIcons.refresh),
-                                    label: const Text('Coba lagi'),
-                                  ),
-                                ],
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                CupertinoIcons.exclamationmark_circle,
+                                color: AppColors.expense,
+                                size: 38,
                               ),
-                            ),
-                          )
-                        : RefreshIndicator(
-                            onRefresh: loadHistory,
-                            color: AppColors.cyan,
-                            child: ListView(
-                              padding: const EdgeInsets.fromLTRB(
-                                20,
-                                0,
-                                20,
-                                110,
+                              const SizedBox(height: 12),
+                              const Text(
+                                'Gagal memuat riwayat',
+                                style: TextStyle(
+                                  color: AppColors.text,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
-                              children: [
-                                if (selectedTab == 'Pelanggan')
-                                  _buildCustomerTab()
-                                else if (selectedTab == 'Pengeluaran')
-                                  _buildExpenseTab()
-                                else
-                                  _buildTransferTab(),
-                              ],
-                            ),
+                              const SizedBox(height: 8),
+                              Text(
+                                errorMessage!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: AppColors.muted,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              OutlinedButton.icon(
+                                onPressed: loadHistory,
+                                icon: const Icon(CupertinoIcons.refresh),
+                                label: const Text('Coba lagi'),
+                              ),
+                            ],
                           ),
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: loadHistory,
+                        color: AppColors.cyan,
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 110),
+                          children: [
+                            if (selectedTab == 'Pelanggan')
+                              _buildCustomerTab()
+                            else if (selectedTab == 'Pengeluaran')
+                              _buildExpenseTab()
+                            else
+                              _buildTransferTab(),
+                          ],
+                        ),
+                      ),
               ),
             ],
           ),
@@ -2460,10 +2395,7 @@ valueColor: AlwaysStoppedAnimation<Color>(AppColors.cyan),
                   icon: const Icon(CupertinoIcons.add, size: 17),
                   label: const Text(
                     'Tambah Pengeluaran',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
@@ -2488,10 +2420,7 @@ valueColor: AlwaysStoppedAnimation<Color>(AppColors.cyan),
                   icon: const Icon(CupertinoIcons.arrow_swap, size: 17),
                   label: const Text(
                     'Transfer',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,

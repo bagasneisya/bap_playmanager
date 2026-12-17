@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/app_navigation.dart';
 import '../services/supabase_services.dart';
 import '../theme/app_colors.dart';
 import '../widgets/diagonal_lines.dart';
 
 import 'login_screen.dart';
+import 'change_password_screen.dart';
 import 'admin/admin_navigation.dart';
 import 'kasir/kasir_navigation.dart';
 
@@ -40,6 +42,14 @@ class _SplashScreenState extends State<SplashScreen> {
 
   Future<void> _checkLoginSession() async {
     if (!mounted || _isNavigating) return;
+    if (AppNavigation.isPasswordRecoveryRouteOpen) return;
+
+    // Jika link reset password membuka aplikasi sebelum Navigator siap,
+    // prioritaskan layar password baru daripada navigasi login biasa.
+    if (AppNavigation.takePendingPasswordRecovery()) {
+      _openPasswordRecoveryPage();
+      return;
+    }
 
     try {
       // Belum ada sesi login.
@@ -112,6 +122,20 @@ class _SplashScreenState extends State<SplashScreen> {
         builder: (_) => page,
       ),
     );
+  }
+
+  void _openPasswordRecoveryPage() {
+    if (!mounted || _isNavigating) return;
+
+    _isNavigating = true;
+
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/password-recovery'),
+        builder: (_) => const ChangePasswordScreen(),
+      ),
+    ).whenComplete(AppNavigation.markPasswordRecoveryRouteClosed);
   }
 
   // =========================================================

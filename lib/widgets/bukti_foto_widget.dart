@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:image_picker/image_picker.dart';
 
-import '../services/bukti_foto_picker.dart';
 import '../screens/kasir/ktp_capture_screen.dart';
 import './top_alert.dart';
 
@@ -30,6 +30,9 @@ class BuktiFotoWidget extends StatefulWidget {
 }
 
 class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
+  // Batas ukuran foto yang boleh diunggah.
+  static const int _maksBytes = 5 * 1024 * 1024;
+
   bool _isLoading = false;
 
   Future<void> _pilihSumberFoto() async {
@@ -105,6 +108,19 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
       if (!mounted) return;
 
       if (foto != null) {
+        final ukuran = await foto.length();
+
+        if (ukuran > _maksBytes) {
+          if (!mounted) return;
+
+          TopAlert.error(
+            context,
+            'Ukuran foto ${(ukuran / (1024 * 1024)).toStringAsFixed(1)} MB. '
+            'Maksimal upload 5 MB, pilih foto yang lebih kecil.',
+          );
+          return;
+        }
+
         widget.onFotoChanged(foto);
       }
     } catch (error) {
@@ -166,7 +182,7 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
                       const Text('Belum ada foto dipilih'),
                       const SizedBox(height: 5),
                       Text(
-                        'Tekan untuk memilih foto',
+                        'Tekan untuk memilih foto · Maks. 5 MB',
                         style: TextStyle(
                           fontSize: 12,
                           color: Theme.of(context).textTheme.bodySmall?.color,
@@ -197,21 +213,50 @@ class _BuktiFotoWidgetState extends State<BuktiFotoWidget> {
                   ),
                 ),
               ),
-              if (widget.foto != null) ...[
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: 'Hapus pilihan foto',
-                  onPressed:
-                      _isLoading ? null : () => widget.onFotoChanged(null),
-                  icon: const Icon(
-                    CupertinoIcons.trash,
-                    color: Colors.red,
-                  ),
-                ),
-              ],
             ],
           ),
+        if (!widget.hanyaLihat) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'Maks. upload 5 MB · format JPG/PNG',
+            style: TextStyle(fontSize: 10, color: Colors.grey),
+          ),
+        ],
       ],
     );
+  }
+}
+
+class BuktiFotoPicker {
+  static final ImagePicker _picker = ImagePicker();
+
+  // Memilih foto dari galeri.
+  static Future<File?> pilihDariGaleri() async {
+    final XFile? hasil = await _picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: 1920,
+    );
+
+    if (hasil == null) {
+      return null;
+    }
+
+    return File(hasil.path);
+  }
+
+  // Mengambil foto menggunakan kamera.
+  static Future<File?> ambilDariKamera() async {
+    final XFile? hasil = await _picker.pickImage(
+      source: ImageSource.camera,
+      imageQuality: 85,
+      maxWidth: 1920,
+    );
+
+    if (hasil == null) {
+      return null;
+    }
+
+    return File(hasil.path);
   }
 }

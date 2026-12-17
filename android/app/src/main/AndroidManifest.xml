@@ -22,6 +22,10 @@
     <!-- Izin getaran -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- Foreground service untuk pemutar alarm MP3 native. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
     <!-- Izin menjaga perangkat tetap aktif saat diperlukan -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
@@ -63,27 +67,44 @@
             </intent-filter>
         </activity>
 
-        <!-- Receiver untuk tombol aksi pada notifikasi alarm -->
+        <!-- Native alarm receiver: dipanggil AlarmManager saat rental habis. -->
         <receiver
-            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
+            android:name=".AlarmReceiver"
+            android:enabled="true"
             android:exported="false" />
 
-        <!-- Penerima alarm terjadwal -->
+        <!-- Native receiver untuk memulihkan jadwal setelah boot/update. -->
         <receiver
-            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
-            android:exported="false" />
-
-        <!-- Memulihkan alarm setelah perangkat dinyalakan -->
-        <receiver
-            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver"
+            android:name=".AlarmBootReceiver"
+            android:enabled="true"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- Tombol Matikan Alarm pada notifikasi native. -->
+        <receiver
+            android:name=".StopAlarmReceiver"
+            android:enabled="true"
+            android:exported="false" />
+
+        <!-- Service yang memutar alarm.mp3 dan getaran hingga dihentikan. -->
+        <service
+            android:name=".AlarmRingingService"
+            android:enabled="true"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Receiver plugin untuk notifikasi lokal lama/kompatibilitas. -->
+        <receiver
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"
+            android:exported="false" />
 
         <meta-data
             android:name="flutterEmbedding"

@@ -14,6 +14,7 @@ import '../../services/time_format.dart';
 import '../../theme/page_style.dart';
 import '../../widgets/page_header.dart';
 import '../../widgets/top_alert.dart';
+import '../../widgets/rupiah_input_formatter.dart';
 
 class TransaksiKasirScreen extends StatefulWidget {
   const TransaksiKasirScreen({super.key});
@@ -25,6 +26,9 @@ class TransaksiKasirScreen extends StatefulWidget {
 class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   final SupabaseClient supabase = Supabase.instance.client;
   final TextEditingController namaController = TextEditingController();
+  final TextEditingController nomorTeleponController = TextEditingController();
+  final TextEditingController nominalQrisController = TextEditingController();
+  final TextEditingController nominalTunaiController = TextEditingController();
 
   List<Map<String, dynamic>> daftarUnit = [];
   List<Map<String, dynamic>> daftarTarif = [];
@@ -52,12 +56,35 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   bool buktiPembayaranTerunggah = false;
   bool ktpWajibUntukTransaksi = false;
   bool alarmTransaksiTerjadwal = false;
+  bool nomorTeleponTersimpan = false;
+  bool detailPembayaranTersimpan = false;
 
   // Bawa Pulang: foto KTP wajib (berapa pun durasinya).
   bool get requiresKtp => selectedRental == 'Bawa Pulang';
 
-  // QRIS: bukti transaksi wajib diunggah.
-  bool get requiresPaymentProof => selectedPayment == 'QRIS';
+  // QRIS dan pembayaran campuran memerlukan bukti untuk bagian QRIS.
+  bool get requiresPaymentProof =>
+      selectedPayment == 'QRIS' ||
+      (selectedPayment == 'Campuran' && _nominalQris > 0);
+
+  int _parseNominal(String value) {
+    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
+    return int.tryParse(digits) ?? 0;
+  }
+
+  int get _nominalQris => selectedPayment == 'QRIS'
+      ? selectedPrice
+      : selectedPayment == 'Campuran'
+          ? _parseNominal(nominalQrisController.text)
+          : 0;
+
+  int get _nominalTunai => selectedPayment == 'Tunai'
+      ? selectedPrice
+      : selectedPayment == 'Campuran'
+          ? _parseNominal(nominalTunaiController.text)
+          : 0;
+
+  int get _totalNominalCampuran => _nominalQris + _nominalTunai;
 
   // Semua unit yang tersedia (jenis PS mengikuti unit yang dipilih).
   List<Map<String, dynamic>> get unitTersedia => daftarUnit;
@@ -67,8 +94,18 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     final missing = <String>[];
 
     if (namaController.text.trim().isEmpty) missing.add('nama pelanggan');
+    if (requiresKtp && nomorTeleponController.text.trim().isEmpty) {
+      missing.add('nomor telepon pelanggan');
+    }
     if (selectedUnit == null) missing.add('unit PS');
     if (selectedTariff == null) missing.add('paket durasi');
+    if (selectedPayment == 'Campuran') {
+      if (_nominalQris <= 0) missing.add('nominal QRIS');
+      if (_nominalTunai <= 0) missing.add('nominal Tunai');
+      if (_totalNominalCampuran != selectedPrice) {
+        missing.add('total pembayaran harus sama dengan ${formatRupiah(selectedPrice)}');
+      }
+    }
     if (requiresPaymentProof && fotoBuktiPembayaran == null) {
       missing.add('bukti transaksi QRIS');
     }
@@ -146,7 +183,37 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   @override
   void dispose() {
     namaController.dispose();
+    nomorTeleponController.dispose();
+    nominalQrisController.dispose();
+    nominalTunaiController.dispose();
     super.dispose();
+  }
+
+  // Membandingkan nomor unit berdasarkan angka yang terkandung di dalamnya.
+  // Mendukung format "1", "PS 01", "Unit 2", dan format teks lainnya.
+  int _compareUnitNumbers(dynamic first, dynamic second) {
+    final firstText = first?.toString().trim() ?? '';
+    final secondText = second?.toString().trim() ?? '';
+    final firstMatch = RegExp(r'\d+').firstMatch(firstText);
+    final secondMatch = RegExp(r'\d+').firstMatch(secondText);
+
+    final firstNumber = firstMatch == null
+        ? null
+        : int.tryParse(firstMatch.group(0)!);
+    final secondNumber = secondMatch == null
+        ? null
+        : int.tryParse(secondMatch.group(0)!);
+
+    if (firstNumber != null && secondNumber != null) {
+      final numericCompare = firstNumber.compareTo(secondNumber);
+      if (numericCompare != 0) return numericCompare;
+    } else if (firstNumber != null) {
+      return -1;
+    } else if (secondNumber != null) {
+      return 1;
+    }
+
+    return firstText.toLowerCase().compareTo(secondText.toLowerCase());
   }
 
   // Mengambil unit tersedia dan seluruh tarif dari Supabase.
@@ -186,6 +253,9 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
 
       final units = List<Map<String, dynamic>>.from(results[0]);
       final tariffs = List<Map<String, dynamic>>.from(results[1]);
+
+      // Urutkan nomor unit secara numerik: PS 2 harus muncul sebelum PS 10.
+      units.sort((a, b) => _compareUnitNumbers(a['nomor'], b['nomor']));
 
       setState(() {
         daftarUnit = units;
@@ -300,6 +370,158 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: AppColors.primary),
+      ),
+    );
+  }
+
+  // Form pembagian pembayaran QRIS dan Tunai dengan gaya kartu aplikasi.
+  Widget _mixedPaymentEditor() {
+    final total = _totalNominalCampuran;
+    final remaining = selectedPrice - total;
+    final isMatch = selectedTariff != null && remaining == 0;
+
+    Widget amountField({
+      required String title,
+      required String hint,
+      required TextEditingController controller,
+      required Color accent,
+    }) {
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                color: AppColors.text,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 7),
+            TextField(
+              controller: controller,
+              enabled: !_locked,
+              keyboardType: TextInputType.number,
+              inputFormatters: const [RupiahInputFormatter()],
+              onChanged: (_) => setState(() {}),
+              style: const TextStyle(
+                color: AppColors.text,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+              decoration: _inputDecoration(hint).copyWith(
+                prefixText: 'Rp ',
+                prefixStyle: TextStyle(
+                  color: accent,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(CupertinoIcons.arrow_swap, color: AppColors.cyan, size: 17),
+              SizedBox(width: 8),
+              Text(
+                'Pembagian pembayaran',
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              amountField(
+                title: 'QRIS',
+                hint: 'Contoh: 15.000',
+                controller: nominalQrisController,
+                accent: AppColors.cyan,
+              ),
+              const SizedBox(width: 10),
+              amountField(
+                title: 'Tunai',
+                hint: 'Contoh: 10.000',
+                controller: nominalTunaiController,
+                accent: AppColors.success,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+            decoration: BoxDecoration(
+              color: (isMatch ? AppColors.success : AppColors.warning)
+                  .withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: (isMatch ? AppColors.success : AppColors.warning)
+                    .withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isMatch
+                      ? CupertinoIcons.checkmark_circle_fill
+                      : CupertinoIcons.info_circle,
+                  color: isMatch ? AppColors.success : AppColors.warning,
+                  size: 16,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    selectedTariff == null
+                        ? 'Pilih paket durasi terlebih dahulu.'
+                        : isMatch
+                            ? 'Total pembayaran sudah sesuai.'
+                            : remaining > 0
+                                ? 'Masih kurang ${formatRupiah(remaining)}.'
+                                : 'Kelebihan ${formatRupiah(remaining.abs())}.',
+                    style: TextStyle(
+                      color: isMatch ? AppColors.success : AppColors.warning,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  formatRupiah(total),
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 7),
+          const Text(
+            'Bukti pembayaran hanya diperlukan untuk nominal QRIS.',
+            style: TextStyle(color: AppColors.muted, fontSize: 10),
+          ),
+        ],
       ),
     );
   }
@@ -699,8 +921,29 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       return false;
     }
 
+    if (selectedPayment == 'Campuran') {
+      if (_nominalQris <= 0 || _nominalTunai <= 0) {
+        _showMessage('Nominal QRIS dan Tunai harus lebih dari Rp0.');
+        return false;
+      }
+      if (_totalNominalCampuran != selectedPrice) {
+        final selisih = selectedPrice - _totalNominalCampuran;
+        _showMessage(
+          selisih > 0
+              ? 'Pembayaran masih kurang ${formatRupiah(selisih)}.'
+              : 'Pembayaran kelebihan ${formatRupiah(selisih.abs())}.',
+        );
+        return false;
+      }
+    }
+
     if (requiresPaymentProof && fotoBuktiPembayaran == null) {
       _showMessage('Bukti transaksi QRIS wajib diunggah.');
+      return false;
+    }
+
+    if (requiresKtp && nomorTeleponController.text.trim().isEmpty) {
+      _showMessage('Nomor telepon pelanggan wajib diisi untuk sewa dibawa pulang.');
       return false;
     }
 
@@ -719,7 +962,23 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     // Jika transaksi sudah tersimpan, jangan buat transaksi kedua.
     // Lanjutkan proses upload bukti yang mungkin sebelumnya gagal.
     if (transaksiTersimpanId != null) {
-      await _uploadBuktiTersimpan();
+      try {
+        if (ktpWajibUntukTransaksi && !nomorTeleponTersimpan) {
+          await _saveNomorTeleponTersimpan(transaksiTersimpanId!);
+        }
+        if (!alarmTransaksiTerjadwal) {
+          alarmTransaksiTerjadwal = await _scheduleAlarmForSavedTransaction(
+            transaksiId: transaksiTersimpanId!,
+            namaPelanggan: namaController.text.trim(),
+            nomorPs: selectedUnit?['nomor']?.toString() ?? '-',
+            jenisPs: selectedUnit?['jenis']?.toString() ?? '-',
+            durasiJam: selectedDuration ?? 0,
+          );
+        }
+        await _uploadBuktiTersimpan();
+      } catch (error) {
+        _showMessage('Gagal menyimpan nomor telepon pelanggan: $error');
+      }
       return;
     }
 
@@ -775,7 +1034,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
           'p_ps_id': selectedUnitId,
           'p_jenis_sewa': selectedRental,
           'p_durasi_jam': selectedDuration,
-          'p_metode_pembayaran': selectedPayment,
+          'p_metode_pembayaran':
+              selectedPayment == 'Campuran' ? 'QRIS' : selectedPayment,
           'p_catatan': null,
         },
       );
@@ -795,12 +1055,18 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         buktiPembayaranTerunggah = false;
       });
 
+      if (requiresKtp) {
+        await _saveNomorTeleponTersimpan(id);
+      }
+
       // Jadwalkan alarm pada HP yang membuat transaksi.
       // Kegagalan alarm tidak membatalkan transaksi yang sudah tersimpan.
       alarmTransaksiTerjadwal = await _scheduleAlarmForSavedTransaction(
         transaksiId: id,
         namaPelanggan: namaController.text.trim(),
         nomorPs: selectedUnit?['nomor']?.toString() ?? '-',
+        jenisPs: selectedUnit?['jenis']?.toString() ?? '-',
+        durasiJam: selectedDuration ?? 0,
       );
 
       // Setelah RPC berhasil, transaksi sudah tersimpan permanen.
@@ -816,6 +1082,22 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       });
 
       _showMessage(_friendlyTransactionError(e, profileDiagnosis));
+    }
+  }
+
+  // Menyimpan nomor telepon pada data pelanggan setelah RPC membuat transaksi.
+  // Status tersimpan dipisah agar proses dapat dicoba ulang tanpa membuat transaksi baru.
+  Future<void> _saveNomorTeleponTersimpan(int transaksiId) async {
+    await supabase.rpc(
+      'simpan_nomor_telepon_transaksi',
+      params: {
+        'p_transaksi_id': transaksiId,
+        'p_nomor_telepon': nomorTeleponController.text.trim(),
+      },
+    );
+
+    if (mounted) {
+      setState(() => nomorTeleponTersimpan = true);
     }
   }
 
@@ -847,16 +1129,21 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     required int transaksiId,
     required String namaPelanggan,
     required String nomorPs,
+    required String jenisPs,
+    required int durasiJam,
   }) async {
     try {
       // Ambil waktu selesai resmi dari database, bukan menghitung
       // ulang durasi di perangkat Kasir.
       final data = await supabase
           .from('transaksi')
-          .select('waktu_selesai')
+          .select('waktu_mulai, waktu_selesai')
           .eq('id', transaksiId)
           .single();
 
+      final waktuMulai = DateTime.parse(
+        data['waktu_mulai'].toString(),
+      ).toLocal();
       final waktuSelesai = DateTime.parse(
         data['waktu_selesai'].toString(),
       ).toLocal();
@@ -868,6 +1155,9 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         transaksiId: transaksiId,
         namaPelanggan: namaPelanggan,
         nomorPs: nomorPs,
+        jenisPs: jenisPs,
+        durasiJam: durasiJam,
+        waktuMulai: waktuMulai,
         waktuSelesai: waktuSelesai,
       );
 
@@ -878,6 +1168,24 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       debugPrint('Gagal menjadwalkan alarm transaksi $transaksiId: $e');
       return false;
     }
+  }
+
+  // Menyimpan rincian nominal ke Supabase setelah bukti QRIS berhasil diunggah.
+  // Untuk Tunai/QRIS tunggal, fungsi ini tetap menyimpan satu rincian agar
+  // perhitungan saldo memiliki sumber data yang konsisten.
+  Future<void> _savePaymentDetails(int transaksiId) async {
+    if (detailPembayaranTersimpan) return;
+
+    await supabase.rpc(
+      'simpan_detail_pembayaran_transaksi',
+      params: {
+        'p_transaksi_id': transaksiId,
+        'p_nominal_tunai': _nominalTunai,
+        'p_nominal_qris': _nominalQris,
+      },
+    );
+
+    detailPembayaranTersimpan = true;
   }
 
   // Mengunggah bukti untuk transaksi yang sudah berhasil dibuat.
@@ -926,6 +1234,10 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         });
       }
 
+      // Tahap ini dijalankan setelah bukti QRIS selesai diproses agar pemicu
+      // konfirmasi pembayaran QRIS yang sudah ada tetap berjalan seperti biasa.
+      await _savePaymentDetails(transaksiId);
+
       if (!mounted) return;
 
       final kode = kodeTransaksiTersimpan ?? '-';
@@ -952,7 +1264,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
 
       _showMessage(
         'Transaksi ${kodeTransaksiTersimpan ?? ''} sudah tersimpan, '
-        'tetapi upload bukti belum selesai. '
+        'tetapi rincian pembayaran atau upload bukti belum selesai. '
         'Tekan tombol coba lagi untuk melanjutkan. Detail: $e',
       );
     }
@@ -964,6 +1276,9 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
 
     setState(() {
       namaController.clear();
+      nomorTeleponController.clear();
+      nominalQrisController.clear();
+      nominalTunaiController.clear();
 
       fotoKtp = null;
       fotoBuktiPembayaran = null;
@@ -975,10 +1290,66 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       buktiPembayaranTerunggah = false;
       ktpWajibUntukTransaksi = false;
       alarmTransaksiTerjadwal = false;
+      nomorTeleponTersimpan = false;
+      detailPembayaranTersimpan = false;
+      selectedPayment = 'Tunai';
 
       selectedUnitId = null;
       selectedDuration = null;
     });
+  }
+
+  // Menampilkan gambar QRIS dari assets agar pelanggan dapat memindainya.
+  void _showQrisImage() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'QRIS Pembayaran',
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.asset(
+                  'assets/img/qris.png',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Gambar QRIS tidak ditemukan. Pastikan assets/img/qris.png tersedia.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.muted),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Tutup'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildLoadingState() {
@@ -1052,7 +1423,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const PageHeader(
-            title: 'Transaksi Baru',
+            title: 'Transaksi',
             subtitle: 'Lengkapi dokumen wajib sebelum konfirmasi.',
           ),
           Expanded(
@@ -1101,6 +1472,29 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                         ),
                       ),
                     ),
+                    if (requiresKtp) ...[
+                      const SizedBox(height: 12),
+                      _sectionTitle('Nomor telepon pelanggan'),
+                      TextField(
+                        controller: nomorTeleponController,
+                        enabled: !_locked,
+                        keyboardType: TextInputType.phone,
+                        onChanged: (_) => setState(() {}),
+                        style: const TextStyle(
+                          color: AppColors.text,
+                          fontSize: 13,
+                        ),
+                        decoration: _inputDecoration(
+                          'Masukkan nomor telepon / WhatsApp',
+                        ).copyWith(
+                          suffixIcon: const Icon(
+                            CupertinoIcons.phone,
+                            color: AppColors.muted,
+                            size: 19,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 22),
 
                     // PILIH UNIT
@@ -1123,7 +1517,10 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
 
                         setState(() {
                           selectedRental = value;
-                          if (!requiresKtp) fotoKtp = null;
+                          if (!requiresKtp) {
+                            fotoKtp = null;
+                            nomorTeleponController.clear();
+                          }
                           _syncSelectedDuration();
                         });
                       },
@@ -1138,7 +1535,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                     // METODE PEMBAYARAN
                     _sectionTitle('Metode pembayaran'),
                     IosSegmented(
-                      options: const ['Tunai', 'QRIS'],
+                      options: const ['Tunai', 'QRIS', 'Campuran'],
                       value: selectedPayment,
                       height: 42,
                       fontSize: 12,
@@ -1153,14 +1550,11 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                         });
                       },
                     ),
+                    if (selectedPayment == 'Campuran') ...[
+                      const SizedBox(height: 12),
+                      _mixedPaymentEditor(),
+                    ],
                     const SizedBox(height: 14),
-
-                    _banner(
-                      color: AppColors.cyan,
-                      icon: CupertinoIcons.info_circle,
-                      text: 'Sewa Bawa Pulang wajib melampirkan foto KTP. '
-                          'Pembayaran QRIS wajib melampirkan bukti transaksi.',
-                    ),
 
                     if (requiresPaymentProof) ...[
                       const SizedBox(height: 14),
@@ -1174,6 +1568,23 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                         onChanged: (foto) {
                           setState(() => fotoBuktiPembayaran = foto);
                         },
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _showQrisImage,
+                          icon: const Icon(CupertinoIcons.qrcode),
+                          label: const Text('Lihat QRIS Pembayaran'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.cyan,
+                            side: const BorderSide(color: AppColors.cyan),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                        ),
                       ),
                     ],
 
@@ -1257,12 +1668,22 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                                     '${Fmt.clockWib(endTime)}',
                           ),
                           _summaryRow('Pembayaran', selectedPayment),
+                          if (selectedPayment == 'Campuran') ...[
+                            _summaryRow('QRIS', formatRupiah(_nominalQris)),
+                            _summaryRow('Tunai', formatRupiah(_nominalTunai)),
+                            _summaryRow(
+                              'Status nominal',
+                              _totalNominalCampuran == selectedPrice
+                                  ? 'Sesuai total'
+                                  : 'Belum sesuai total',
+                            ),
+                          ],
                           const Divider(color: AppColors.border, height: 20),
                           Row(
                             children: [
-                              Text(
-                                'Total bayar · $selectedPayment',
-                                style: const TextStyle(
+                              const Text(
+                                'Total pembayaran',
+                                style: TextStyle(
                                   color: AppColors.muted,
                                   fontSize: 12,
                                 ),

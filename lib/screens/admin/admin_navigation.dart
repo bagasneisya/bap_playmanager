@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../../theme/app_colors.dart';
+import '../../widgets/account_page.dart';
 import '../../widgets/ios_widgets.dart';
-import '../../widgets/role_header.dart';
+import '../../widgets/page_header.dart';
 import 'data_ps_screen.dart';
-import 'akun_admin_screen.dart';
 import 'cetak_laporan_screen.dart';
 import 'keuangan_screen.dart';
 import 'riwayat_keuangan_screen.dart';
@@ -53,7 +53,7 @@ class _AdminNavigationState extends State<AdminNavigation> {
           key: ValueKey(historyInitialTab),
           initialTab: historyInitialTab,
         ),
-        const AkunAdminScreen(),
+        const AccountPage(roleLabel: 'Admin'),
       ];
 
   final List<IconData> navigationIcons = const [

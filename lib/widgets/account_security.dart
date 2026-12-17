@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pinput/pinput.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/supabase_services.dart';
 import '../theme/app_colors.dart';
 import '../theme/page_style.dart';
+import 'password_strength.dart';
 import 'top_alert.dart';
 
 /// Tahapan proses ubah email.
@@ -84,6 +86,9 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
   String get _prefKey =>
       'admin_email_change_old_verified_at_${SupabaseService.currentUser?.id}';
 
+  String get _baselinePrefKey =>
+      'email_change_old_signin_baseline_${SupabaseService.currentUser?.id}';
+
   // =========================================================
   // SIKLUS HIDUP
   // =========================================================
@@ -140,42 +145,92 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
   Future<void> _restoreEmailStep() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final millis = prefs.getInt(_prefKey);
-      if (millis == null) return;
+      final user = SupabaseService.currentUser;
+      if (user == null) return;
 
-      final verifiedAt = DateTime.fromMillisecondsSinceEpoch(millis);
-      if (DateTime.now().difference(verifiedAt) > _oldConfirmValidity) {
-        await prefs.remove(_prefKey);
+      // Jika Supabase masih menyimpan email baru yang menunggu konfirmasi,
+      // pulihkan tahap kedua walaupun aplikasi sempat ditutup.
+      final pendingEmail = user.newEmail;
+      if (pendingEmail != null && pendingEmail.isNotEmpty) {
+        if (!mounted) return;
+        setState(() {
+          emailOpen = true;
+          emailBaruController.text = pendingEmail;
+          emailStep = _EmailStep.waitingNew;
+        });
+        _startPolling();
         return;
       }
 
-      final pending = SupabaseService.currentUser?.newEmail;
+      final verifiedMillis = prefs.getInt(_prefKey);
+      if (verifiedMillis != null) {
+        final verifiedAt =
+            DateTime.fromMillisecondsSinceEpoch(verifiedMillis);
+        if (DateTime.now().difference(verifiedAt) <= _oldConfirmValidity) {
+          if (!mounted) return;
+          setState(() {
+            emailOpen = true;
+            emailStep = _EmailStep.oldConfirmed;
+          });
+          return;
+        }
+        await prefs.remove(_prefKey);
+      }
+
+      // Pulihkan tahap pertama berdasarkan waktu login terakhir.
+      // Ini membuat proses tetap bisa dilanjutkan setelah aplikasi dibuka ulang.
+      final baselineMillis = prefs.getInt(_baselinePrefKey);
+      if (baselineMillis == null) return;
+
+      final baseline =
+          DateTime.fromMillisecondsSinceEpoch(baselineMillis);
+      final lastSignIn = _parseDate(user.lastSignInAt);
+      final confirmed =
+          lastSignIn != null && lastSignIn.isAfter(baseline);
+
       if (!mounted) return;
 
       setState(() {
         emailOpen = true;
-        if (pending != null && pending.isNotEmpty) {
-          emailBaruController.text = pending;
-          emailStep = _EmailStep.waitingNew;
-        } else {
-          emailStep = _EmailStep.oldConfirmed;
-        }
+        emailLamaController.text = user.email ?? '';
+        emailStep = confirmed
+            ? _EmailStep.oldConfirmed
+            : _EmailStep.waitingOld;
       });
 
-      if (emailStep == _EmailStep.waitingNew) _startPolling();
+      if (confirmed) {
+        await _saveOldVerified();
+      } else {
+        _baselineSignIn = baseline;
+        _startPolling();
+      }
     } catch (error) {
       debugPrint('Gagal memulihkan tahap ubah email: $error');
     }
   }
 
+  Future<void> _saveBaselineSignIn(DateTime value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(
+      _baselinePrefKey,
+      value.millisecondsSinceEpoch,
+    );
+  }
+
   Future<void> _saveOldVerified() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_prefKey, DateTime.now().millisecondsSinceEpoch);
+    await prefs.remove(_baselinePrefKey);
   }
 
-  Future<void> _clearOldVerified() async {
+  Future<void> _clearOldVerified({
+    bool clearBaseline = false,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_prefKey);
+    if (clearBaseline) {
+      await prefs.remove(_baselinePrefKey);
+    }
   }
 
   void _startPolling() {
@@ -236,7 +291,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
 
         if (target.isNotEmpty && current == target) {
           _stopPolling();
-          await _clearOldVerified();
+          await _clearOldVerified(clearBaseline: true);
           try {
             await SupabaseService.client.auth.refreshSession();
           } catch (error) {
@@ -276,7 +331,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
     final user = SupabaseService.currentUser;
 
     if (user == null || user.email == null) {
-      showMessage('Sesi Admin tidak ditemukan. Silakan login kembali.');
+      showMessage('Sesi pengguna tidak ditemukan. Silakan login kembali.');
       return;
     }
     if (emailLama.isEmpty || password.isEmpty) {
@@ -304,14 +359,16 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
 
       // Catat waktu login terakhir sebagai pembanding.
       final fresh = await SupabaseService.client.auth.getUser();
-      _baselineSignIn = _parseDate(fresh.user?.lastSignInAt) ?? DateTime.now();
+      _baselineSignIn =
+          _parseDate(fresh.user?.lastSignInAt) ?? DateTime.now();
+      await _saveBaselineSignIn(_baselineSignIn!);
 
       // Kirim tautan konfirmasi ke email lama.
-      await SupabaseService.client.auth.signInWithOtp(
+      await SupabaseService.sendEmailVerificationLink(
         email: emailLama,
-        shouldCreateUser: false,
       );
 
+      // Hapus status konfirmasi lama, tetapi pertahankan baseline baru.
       await _clearOldVerified();
       if (!mounted) return;
 
@@ -348,7 +405,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
         DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(millis)) <=
             _oldConfirmValidity;
     if (!valid) {
-      await _clearOldVerified();
+      await _clearOldVerified(clearBaseline: true);
       if (!mounted) return;
       setState(() => emailStep = _EmailStep.idle);
       showMessage(
@@ -377,15 +434,17 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
     FocusScope.of(context).unfocus();
 
     try {
-      await SupabaseService.client.auth.updateUser(
-        UserAttributes(email: emailBaru),
+      await SupabaseService.updateEmail(
+        newEmail: emailBaru,
       );
 
       if (!mounted) return;
       setState(() => emailStep = _EmailStep.waitingNew);
       _startPolling();
       showSuccess(
-        'Tautan pembaruan dikirim ke $emailBaru. Buka Gmail lalu tekan tautannya.',
+        'Permintaan perubahan email dikirim. Buka email lama dan email baru, '
+        'lalu tekan tautan konfirmasi yang dikirim Supabase sampai alamat '
+        'email akun berubah.',
       );
     } on AuthException catch (error) {
       showMessage(_pesanAuth(error));
@@ -399,7 +458,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
 
   Future<void> batalkanUbahEmail() async {
     _stopPolling();
-    await _clearOldVerified();
+    await _clearOldVerified(clearBaseline: true);
     if (!mounted) return;
     FocusScope.of(context).unfocus();
     setState(() {
@@ -780,12 +839,56 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
             const SizedBox(height: 12),
             _buildInputLabel('Kode OTP'),
             const SizedBox(height: PageStyle.labelGap),
-            _buildTextField(
+            Pinput(
               controller: otpController,
-              hint: 'Masukkan kode OTP',
-              icon: CupertinoIcons.number,
-              keyboardType: TextInputType.number,
+              length: 8,
               enabled: !passwordBusy,
+              keyboardType: TextInputType.number,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              separatorBuilder: (index) => const SizedBox(width: 4),
+              defaultPinTheme: PinTheme(
+                width: 29,
+                height: 54,
+                textStyle: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  border: Border.all(color: AppColors.border, width: 1.4),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              focusedPinTheme: PinTheme(
+                width: 29,
+                height: 54,
+                textStyle: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  border: Border.all(color: AppColors.primary, width: 2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              submittedPinTheme: PinTheme(
+                width: 29,
+                height: 54,
+                textStyle: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  border: Border.all(color: AppColors.cyan, width: 1.4),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 6),
             Align(
@@ -824,6 +927,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
                 ),
               ),
             ),
+            PasswordStrengthMeter(controller: passwordBaruController),
             const SizedBox(height: PageStyle.labelGap),
             const Text(
               'Minimal 8 karakter, wajib mengandung huruf dan angka.',
