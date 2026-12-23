@@ -556,7 +556,10 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       keyboardType: TextInputType.number,
                       inputFormatters: const [RupiahInputFormatter()],
                       style: const TextStyle(color: AppColors.text),
-                      decoration: _decoration('Contoh: 15.000'),
+                      decoration: _decoration(
+                        'Contoh: 15.000',
+                        withRupiahPrefix: true,
+                      ),
                     ),
                     const SizedBox(height: 24),
                     _primaryButton(
@@ -783,7 +786,10 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
                       keyboardType: TextInputType.number,
                       inputFormatters: const [RupiahInputFormatter()],
                       style: const TextStyle(color: AppColors.text),
-                      decoration: _decoration('Contoh: 20.000'),
+                      decoration: _decoration(
+                        'Contoh: 20.000',
+                        withRupiahPrefix: true,
+                      ),
                     ),
                     const SizedBox(height: 24),
                     _primaryButton(
@@ -985,8 +991,17 @@ class _KeuanganScreenState extends State<KeuanganScreen> {
     );
   }
 
-  static InputDecoration _decoration(String hint) {
+  static InputDecoration _decoration(
+    String hint, {
+    bool withRupiahPrefix = false,
+  }) {
     return InputDecoration(
+      prefixText: withRupiahPrefix ? 'Rp ' : null,
+      prefixStyle: const TextStyle(
+        color: AppColors.text,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+      ),
       hintText: hint,
       hintStyle: const TextStyle(
         color: AppColors.muted,

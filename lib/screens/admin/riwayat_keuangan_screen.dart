@@ -790,7 +790,10 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                       keyboardType: TextInputType.number,
                       inputFormatters: const [RupiahInputFormatter()],
                       style: const TextStyle(color: AppColors.text),
-                      decoration: _inputDecoration('Contoh: 15.000'),
+                      decoration: _inputDecoration(
+                        'Contoh: 15.000',
+                        withRupiahPrefix: true,
+                      ),
                     ),
                     const SizedBox(height: 22),
                     _primaryButton(
@@ -1426,7 +1429,10 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
                         keyboardType: TextInputType.number,
                         inputFormatters: const [RupiahInputFormatter()],
                         style: const TextStyle(color: AppColors.text),
-                        decoration: _inputDecoration('Contoh: 20.000'),
+                        decoration: _inputDecoration(
+                          'Contoh: 20.000',
+                          withRupiahPrefix: true,
+                        ),
                       ),
                       const SizedBox(height: 22),
                       _primaryButton(
@@ -2159,8 +2165,17 @@ class _RiwayatKeuanganScreenState extends State<RiwayatKeuanganScreen> {
     );
   }
 
-  InputDecoration _inputDecoration(String hint) {
+  InputDecoration _inputDecoration(
+    String hint, {
+    bool withRupiahPrefix = false,
+  }) {
     return InputDecoration(
+      prefixText: withRupiahPrefix ? 'Rp ' : null,
+      prefixStyle: const TextStyle(
+        color: AppColors.text,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+      ),
       hintText: hint,
       hintStyle: const TextStyle(color: AppColors.muted, fontSize: 12),
       filled: true,

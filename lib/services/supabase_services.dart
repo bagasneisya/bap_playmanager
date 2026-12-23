@@ -160,24 +160,35 @@ class SupabaseService {
     );
   }
 
-  // Mengirim magic link verifikasi email lama tanpa membuat akun baru.
-  static Future<void> sendEmailVerificationLink({
-    required String email,
-  }) async {
-    await client.auth.signInWithOtp(
-      email: email.trim(),
-      shouldCreateUser: false,
-      emailRedirectTo: authRedirectUrl,
-    );
-  }
-
-  // Mengirim permintaan perubahan email dengan redirect kembali ke aplikasi.
+  // Meminta Supabase mengirim OTP perubahan email ke email baru.
   static Future<UserResponse> updateEmail({
     required String newEmail,
   }) async {
     return await client.auth.updateUser(
       UserAttributes(email: newEmail.trim()),
       emailRedirectTo: authRedirectUrl,
+    );
+  }
+
+  // Memverifikasi OTP email_change yang dikirim ke email baru.
+  static Future<AuthResponse> verifyEmailChangeOtp({
+    required String email,
+    required String token,
+  }) async {
+    return await client.auth.verifyOTP(
+      type: OtpType.emailChange,
+      email: email.trim(),
+      token: token.trim(),
+    );
+  }
+
+  // Mengirim ulang OTP untuk permintaan perubahan email yang masih tertunda.
+  static Future<void> resendEmailChangeOtp({
+    required String email,
+  }) async {
+    await client.auth.resend(
+      type: OtpType.emailChange,
+      email: email.trim(),
     );
   }
 

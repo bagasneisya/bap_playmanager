@@ -35,15 +35,18 @@ class _AccountPageState extends State<AccountPage> {
   static const String _profilePhotoBucket = 'profile-photos';
 
   late String fullName = widget.roleLabel;
+  String? _displayEmail;
   Uint8List? photoBytes;
   String? avatarPath;
 
-  String get email => client.auth.currentUser?.email ?? 'Email tidak tersedia';
+  String get email =>
+      _displayEmail ?? client.auth.currentUser?.email ?? 'Email tidak tersedia';
   String get _legacyPhotoKey => 'profile_photo_${client.auth.currentUser?.id}';
 
   @override
   void initState() {
     super.initState();
+    _displayEmail = client.auth.currentUser?.email;
     _initializeProfile();
   }
 
@@ -289,6 +292,12 @@ class _AccountPageState extends State<AccountPage> {
   // EDIT PROFIL
   // =========================================================
 
+  // Paksa kartu profil membaca ulang email terbaru dari sesi Supabase.
+  void _refreshAccountEmail(String updatedEmail) {
+    if (!mounted) return;
+    setState(() => _displayEmail = updatedEmail);
+  }
+
   Future<void> _openEditProfile() async {
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
@@ -339,7 +348,9 @@ class _AccountPageState extends State<AccountPage> {
                   _profileCard(),
                   const SizedBox(height: 24),
                   const _SectionTitle('Akun & Keamanan'),
-                  const AccountSecuritySections(),
+                  AccountSecuritySections(
+                    onEmailChanged: _refreshAccountEmail,
+                  ),
                   const SizedBox(height: 24),
                   _logoutButton(),
                 ],

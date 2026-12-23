@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,6 +59,7 @@ class RentalAlarmController extends ChangeNotifier {
   static final RentalAlarmController instance = RentalAlarmController._();
 
   static const String _prefsKey = 'announced_rental_alarms';
+  static const String _testItemsPrefsKey = 'bap_test_rental_alarms';
 
   SupabaseClient get _supabase => Supabase.instance.client;
 
@@ -107,10 +109,18 @@ class RentalAlarmController extends ChangeNotifier {
       _announced
         ..clear()
         ..addAll(prefs.getStringList(_prefsKey) ?? const []);
+
+      // Alarm tes harus tetap memiliki data popup setelah proses aplikasi
+      // dibuat ulang oleh Android (misalnya setelah layar sleep).
+      _restoreTestItems(prefs);
     } catch (error) {
-      debugPrint('Gagal membaca riwayat alarm: $error');
+      debugPrint('Gagal membaca data alarm tersimpan: $error');
     }
 
+    // Hindari RPC penyelesaian transaksi berjalan bersamaan dengan pemuatan
+    // awal. reload() perlu membaca transaksi yang masih Berlangsung terlebih
+    // dahulu agar data popup tidak hilang sebelum Flutter memproses alarm.
+    _lastExpirySweep = DateTime.now();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
 
     try {
@@ -186,8 +196,9 @@ class RentalAlarmController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _completeExpiredRentals();
-
+      // PENTING: ambil transaksi Berlangsung sebelum RPC mengubah transaksi
+      // yang sudah lewat waktunya menjadi Selesai. Jika RPC dijalankan dulu,
+      // transaksi tersebut tidak lagi ditemukan dan popup alarm hilang.
       final rows = await _supabase.from('transaksi').select('''
             id,
             kode_transaksi,
@@ -206,9 +217,13 @@ class RentalAlarmController extends ChangeNotifier {
         ..._testItems,
       ];
 
-      // Refresh dashboard juga memulihkan notifikasi lokal yang sebelumnya
-      // gagal dipasang (misalnya izin alarm baru saja diaktifkan).
+      // Jadwalkan/pulihkan alarm dari snapshot data yang baru dimuat.
       await _syncDeviceNotifications(items);
+
+      // Baru setelah data transaksi tersimpan di memori dan alarm native
+      // tersinkron, tandai transaksi yang waktunya habis sebagai Selesai.
+      // Data di `items` tetap tersedia untuk memunculkan popup Flutter.
+      await _completeExpiredRentals();
     } catch (error) {
       debugPrint('Gagal memuat rental berlangsung: $error');
       errorMessage = 'Gagal memuat rental berlangsung.';
@@ -218,6 +233,72 @@ class RentalAlarmController extends ChangeNotifier {
     }
 
     _checkFinished();
+  }
+
+  // =========================================================
+  // PENYIMPANAN ALARM TES
+  // =========================================================
+
+  void _restoreTestItems(SharedPreferences preferences) {
+    _testItems.clear();
+
+    final savedItems =
+        preferences.getStringList(_testItemsPrefsKey) ?? const <String>[];
+
+    for (final raw in savedItems) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map<String, dynamic>) continue;
+
+        final id = (decoded['id'] as num?)?.toInt();
+        if (id == null || id < _testBaseId) continue;
+
+        final item = RentalItem(
+          id: id,
+          kode: decoded['kode']?.toString() ?? 'TES-${id - _testBaseId}',
+          nama: decoded['nama']?.toString() ?? 'Pelanggan Uji',
+          nomorPs: decoded['nomorPs']?.toString() ?? 'PS TES',
+          jenisPs: decoded['jenisPs']?.toString() ?? 'Simulasi',
+          durasiJam: (decoded['durasiJam'] as num?)?.toInt() ?? 0,
+          mulai: DateTime.parse(decoded['mulai'].toString()).toLocal(),
+          selesai: DateTime.parse(decoded['selesai'].toString()).toLocal(),
+          dijedaPada: decoded['dijedaPada'] == null
+              ? null
+              : DateTime.parse(decoded['dijedaPada'].toString()).toLocal(),
+        );
+
+        _testItems.add(item);
+        final counter = id - _testBaseId;
+        if (counter > _testCounter) _testCounter = counter;
+      } catch (error) {
+        debugPrint('Data alarm tes tersimpan dilewati karena tidak valid: $error');
+      }
+    }
+  }
+
+  Future<void> _persistTestItems() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final values = _testItems
+          .map(
+            (item) => jsonEncode({
+              'id': item.id,
+              'kode': item.kode,
+              'nama': item.nama,
+              'nomorPs': item.nomorPs,
+              'jenisPs': item.jenisPs,
+              'durasiJam': item.durasiJam,
+              'mulai': item.mulai.toIso8601String(),
+              'selesai': item.selesai.toIso8601String(),
+              'dijedaPada': item.dijedaPada?.toIso8601String(),
+            }),
+          )
+          .toList(growable: false);
+
+      await preferences.setStringList(_testItemsPrefsKey, values);
+    } catch (error) {
+      debugPrint('Gagal menyimpan data alarm tes: $error');
+    }
   }
 
   RentalItem? _parse(Map<String, dynamic> row) {
@@ -354,6 +435,7 @@ class RentalAlarmController extends ChangeNotifier {
     // Rental uji dihapus setelah alarmnya dimatikan.
     if (isTest(item)) {
       _testItems.removeWhere((e) => e.id == item.id);
+      await _persistTestItems();
       items = items.where((e) => e.id != item.id).toList();
       notifyListeners();
     }
@@ -365,7 +447,10 @@ class RentalAlarmController extends ChangeNotifier {
   Future<void> addTestRental({int seconds = 20}) async {
     await AlarmService.instance.requestPermissions();
 
-    _testCounter++;
+    // Hindari memakai kembali ID alarm tes yang masih tersimpan.
+    do {
+      _testCounter++;
+    } while (_testItems.any((item) => item.id == _testBaseId + _testCounter));
 
     final now = DateTime.now();
 
@@ -395,6 +480,7 @@ class RentalAlarmController extends ChangeNotifier {
     );
 
     _testItems.add(item);
+    await _persistTestItems();
     items = [...items, item];
     notifyListeners();
   }
@@ -404,6 +490,7 @@ class RentalAlarmController extends ChangeNotifier {
     if (index == -1) return;
 
     _testItems[index] = updated;
+    unawaited(_persistTestItems());
     items = items.map((e) => e.id == updated.id ? updated : e).toList();
     notifyListeners();
   }

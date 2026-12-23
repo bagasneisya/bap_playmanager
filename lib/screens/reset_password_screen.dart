@@ -23,6 +23,7 @@ class ResetPasswordScreen extends StatefulWidget {
 }
 
 class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
+  static const int _otpCodeLength = 6;
   // Controller untuk membaca kode OTP.
   final TextEditingController otpController = TextEditingController();
 
@@ -123,16 +124,16 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     }
   }
 
-  // Memeriksa 8 angka lalu memverifikasi OTP ke Supabase.
+  // Memeriksa 6 angka lalu memverifikasi OTP ke Supabase.
   Future<void> _verifyOtp() async {
     if (isLoading) return;
 
     final token = otpController.text.trim();
 
-    // OTP harus tepat 8 angka.
-    if (!RegExp(r'^\d{8}$').hasMatch(token)) {
+    // OTP harus tepat 6 angka.
+    if (!RegExp(r'^\d{6}$').hasMatch(token)) {
       _showError(
-        'Masukkan kode OTP yang terdiri dari 8 angka.',
+        'Masukkan kode OTP yang terdiri dari 6 angka.',
       );
       return;
     }
@@ -256,7 +257,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                         const SizedBox(height: 10),
 
                         const Text(
-                          'Masukkan 8 angka kode verifikasi '
+                          'Masukkan 6 angka kode verifikasi '
                           'yang kami kirim ke alamat email berikut.',
                           textAlign: TextAlign.center,
                           style: TextStyle(
@@ -333,10 +334,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
 
                               const SizedBox(height: 14),
 
-                              // Satu angka satu kotak (8 digit).
+                              // Satu angka satu kotak (6 digit).
                               _OtpBoxes(
                                 controller: otpController,
-                                length: 8,
+                                length: _otpCodeLength,
                                 enabled: !isLoading,
                                 onSubmitted: _verifyOtp,
                               ),
@@ -344,7 +345,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                               const SizedBox(height: 4),
 
                               const Text(
-                                'Kode terdiri dari 8 angka.',
+                                'Kode terdiri dari 6 angka.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   color: AppColors.muted,
@@ -520,17 +521,26 @@ class _OtpBoxesState extends State<_OtpBoxes> {
     final activeIndex =
         text.length >= widget.length ? widget.length - 1 : text.length;
 
-    const gap = 6.0;
+    const gap = 8.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final boxWidth =
-            (constraints.maxWidth - gap * (widget.length - 1)) / widget.length;
+        final availableWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : 300.0;
+        final boxWidth = ((availableWidth - gap * (widget.length - 1)) /
+                widget.length)
+            .clamp(30.0, 48.0)
+            .toDouble();
+        final rowWidth = boxWidth * widget.length +
+            gap * (widget.length - 1);
 
-        return SizedBox(
-          height: 54,
-          child: Stack(
-            children: [
+        return Center(
+          child: SizedBox(
+            width: rowWidth,
+            height: 54,
+            child: Stack(
+              children: [
               IgnorePointer(
                 child: Row(
                   children: List.generate(widget.length, (index) {
@@ -580,6 +590,7 @@ class _OtpBoxesState extends State<_OtpBoxes> {
                   enabled: widget.enabled,
                   autofocus: true,
                   keyboardType: TextInputType.number,
+                  autofillHints: const [AutofillHints.oneTimeCode],
                   textInputAction: TextInputAction.done,
                   inputFormatters: [
                     FilteringTextInputFormatter.digitsOnly,
@@ -602,6 +613,7 @@ class _OtpBoxesState extends State<_OtpBoxes> {
                 ),
               ),
             ],
+            ),
           ),
         );
       },

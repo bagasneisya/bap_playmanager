@@ -75,14 +75,14 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   int get _nominalQris => selectedPayment == 'QRIS'
       ? selectedPrice
       : selectedPayment == 'Campuran'
-          ? _parseNominal(nominalQrisController.text)
-          : 0;
+      ? _parseNominal(nominalQrisController.text)
+      : 0;
 
   int get _nominalTunai => selectedPayment == 'Tunai'
       ? selectedPrice
       : selectedPayment == 'Campuran'
-          ? _parseNominal(nominalTunaiController.text)
-          : 0;
+      ? _parseNominal(nominalTunaiController.text)
+      : 0;
 
   int get _totalNominalCampuran => _nominalQris + _nominalTunai;
 
@@ -103,7 +103,9 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       if (_nominalQris <= 0) missing.add('nominal QRIS');
       if (_nominalTunai <= 0) missing.add('nominal Tunai');
       if (_totalNominalCampuran != selectedPrice) {
-        missing.add('total pembayaran harus sama dengan ${formatRupiah(selectedPrice)}');
+        missing.add(
+          'total pembayaran harus sama dengan ${formatRupiah(selectedPrice)}',
+        );
       }
     }
     if (requiresPaymentProof && fotoBuktiPembayaran == null) {
@@ -167,12 +169,13 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     return null;
   }
 
-  List<String> get availablePsTypes => daftarUnit
-      .map((unit) => unit['jenis']?.toString().trim() ?? '')
-      .where((type) => type.isNotEmpty)
-      .toSet()
-      .toList()
-    ..sort();
+  List<String> get availablePsTypes =>
+      daftarUnit
+          .map((unit) => unit['jenis']?.toString().trim() ?? '')
+          .where((type) => type.isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort();
 
   @override
   void initState() {
@@ -242,9 +245,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
             .order('nomor'),
         supabase
             .from('tarif_sewa')
-            .select(
-              'id, jenis_ps, jenis_sewa, durasi_jam, harga, bonus_menit',
-            )
+            .select('id, jenis_ps, jenis_sewa, durasi_jam, harga, bonus_menit')
             .order('jenis_ps')
             .order('durasi_jam'),
       ]);
@@ -261,13 +262,14 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         daftarUnit = units;
         daftarTarif = tariffs;
 
-        final availableTypes = units
-            .map((unit) => unit['jenis']?.toString().trim())
-            .where((type) => type != null && type.isNotEmpty)
-            .cast<String>()
-            .toSet()
-            .toList()
-          ..sort();
+        final availableTypes =
+            units
+                .map((unit) => unit['jenis']?.toString().trim())
+                .where((type) => type != null && type.isNotEmpty)
+                .cast<String>()
+                .toSet()
+                .toList()
+              ..sort();
 
         if (availableTypes.isNotEmpty && !availableTypes.contains(selectedPs)) {
           selectedPs = availableTypes.first;
@@ -305,7 +307,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     }
 
     // Jenis PS mengikuti unit yang dipilih agar tarif yang tampil sesuai.
-    selectedPs = daftarUnit
+    selectedPs =
+        daftarUnit
             .firstWhere(
               (unit) => (unit['id'] as num).toInt() == selectedUnitId,
             )['jenis']
@@ -339,9 +342,9 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
 
   String formatRupiah(int angka) {
     final hasil = angka.toString().replaceAllMapped(
-          RegExp(r'\B(?=(\d{3})+(?!\d))'),
-          (match) => '.',
-        );
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (match) => '.',
+    );
 
     return 'Rp$hasil';
   }
@@ -351,14 +354,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       hintText: hint,
       filled: true,
       fillColor: AppColors.surface,
-      hintStyle: const TextStyle(
-        color: AppColors.muted,
-        fontSize: 12,
-      ),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: 14,
-      ),
+      hintStyle: const TextStyle(color: AppColors.muted, fontSize: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(18),
         borderSide: const BorderSide(color: AppColors.border),
@@ -494,10 +491,10 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                     selectedTariff == null
                         ? 'Pilih paket durasi terlebih dahulu.'
                         : isMatch
-                            ? 'Total pembayaran sudah sesuai.'
-                            : remaining > 0
-                                ? 'Masih kurang ${formatRupiah(remaining)}.'
-                                : 'Kelebihan ${formatRupiah(remaining.abs())}.',
+                        ? 'Total pembayaran sudah sesuai.'
+                        : remaining > 0
+                        ? 'Masih kurang ${formatRupiah(remaining)}.'
+                        : 'Kelebihan ${formatRupiah(remaining.abs())}.',
                     style: TextStyle(
                       color: isMatch ? AppColors.success : AppColors.warning,
                       fontSize: 10,
@@ -773,8 +770,9 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
         final selected = selectedDuration == hours;
 
         return GestureDetector(
-          onTap:
-              _locked ? null : () => setState(() => selectedDuration = hours),
+          onTap: _locked
+              ? null
+              : () => setState(() => selectedDuration = hours),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
@@ -862,8 +860,10 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                 ),
               ),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(18),
@@ -943,7 +943,9 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
     }
 
     if (requiresKtp && nomorTeleponController.text.trim().isEmpty) {
-      _showMessage('Nomor telepon pelanggan wajib diisi untuk sewa dibawa pulang.');
+      _showMessage(
+        'Nomor telepon pelanggan wajib diisi untuk sewa dibawa pulang.',
+      );
       return false;
     }
 
@@ -1005,7 +1007,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
           if (profile != null) {
             profileDiagnosis = Map<String, dynamic>.from(profile);
             final role = profileDiagnosis['role']?.toString().trim() ?? '';
-            final status = profileDiagnosis['status'] ??
+            final status =
+                profileDiagnosis['status'] ??
                 profileDiagnosis['status_akun'] ??
                 profileDiagnosis['is_active'] ??
                 profileDiagnosis['aktif'];
@@ -1034,8 +1037,9 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
           'p_ps_id': selectedUnitId,
           'p_jenis_sewa': selectedRental,
           'p_durasi_jam': selectedDuration,
-          'p_metode_pembayaran':
-              selectedPayment == 'Campuran' ? 'QRIS' : selectedPayment,
+          'p_metode_pembayaran': selectedPayment == 'Campuran'
+              ? 'QRIS'
+              : selectedPayment,
           'p_catatan': null,
         },
       );
@@ -1110,7 +1114,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
 
     if (raw.toLowerCase().contains('profil atau akses')) {
       final role = profileDiagnosis?['role']?.toString() ?? 'tidak terbaca';
-      final status = profileDiagnosis?['status'] ??
+      final status =
+          profileDiagnosis?['status'] ??
           profileDiagnosis?['status_akun'] ??
           profileDiagnosis?['is_active'] ??
           profileDiagnosis?['aktif'] ??
@@ -1141,12 +1146,10 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
           .eq('id', transaksiId)
           .single();
 
-      final waktuMulai = DateTime.parse(
-        data['waktu_mulai'].toString(),
-      ).toLocal();
-      final waktuSelesai = DateTime.parse(
-        data['waktu_selesai'].toString(),
-      ).toLocal();
+      final waktuMulai = DateTime.parse(data['waktu_mulai'].toString())
+          .toLocal();
+      final waktuSelesai = DateTime.parse(data['waktu_selesai'].toString())
+          .toLocal();
 
       // Minta izin saat alarm pertama kali akan digunakan.
       await AlarmService.instance.requestPermissions();
@@ -1249,7 +1252,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
       final pesanSukses = alarmTransaksiTerjadwal
           ? 'Transaksi $kode berhasil disimpan dan alarm berhasil dijadwalkan.'
           : 'Transaksi $kode berhasil disimpan, tetapi alarm belum berhasil '
-              'dijadwalkan. Periksa izin notifikasi dan alarm HP.';
+                'dijadwalkan. Periksa izin notifikasi dan alarm HP.';
       _showMessage(pesanSukses);
       RentalAlarmController.instance.reload();
 
@@ -1300,25 +1303,53 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   }
 
   // Menampilkan gambar QRIS dari assets agar pelanggan dapat memindainya.
+  // Popup ditutup melalui ikon X di pojok kanan atas.
   void _showQrisImage() {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => Dialog(
         backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'QRIS Pembayaran',
-                style: TextStyle(
-                  color: AppColors.text,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
+              SizedBox(
+                height: 40,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Center(
+                      child: Text(
+                        'QRIS Pembayaran',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: AppColors.text,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        tooltip: 'Tutup',
+                        onPressed: () => Navigator.pop(dialogContext),
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 36,
+                          height: 36,
+                        ),
+                        padding: EdgeInsets.zero,
+                        icon: const Icon(
+                          CupertinoIcons.xmark,
+                          color: AppColors.muted,
+                          size: 19,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 14),
@@ -1337,14 +1368,6 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Tutup'),
-                ),
-              ),
             ],
           ),
         ),
@@ -1353,9 +1376,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
   }
 
   Widget _buildLoadingState() {
-    return const Center(
-      child: CircularProgressIndicator.adaptive(),
-    );
+    return const Center(child: CircularProgressIndicator.adaptive());
   }
 
   Widget _buildErrorState() {
@@ -1382,10 +1403,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
             Text(
               errorMessage ?? 'Terjadi kesalahan.',
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontSize: 11,
-              ),
+              style: const TextStyle(color: AppColors.muted, fontSize: 11),
             ),
             const SizedBox(height: 15),
             ElevatedButton.icon(
@@ -1444,7 +1462,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                       _banner(
                         color: AppColors.warning,
                         icon: CupertinoIcons.exclamationmark_triangle,
-                        text: 'Transaksi ${kodeTransaksiTersimpan ?? ''} '
+                        text:
+                            'Transaksi ${kodeTransaksiTersimpan ?? ''} '
                             'sudah tersimpan. Jangan membuat transaksi baru. '
                             'Selesaikan upload bukti dengan tombol di bawah.',
                       ),
@@ -1462,15 +1481,14 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                         color: AppColors.text,
                         fontSize: 13,
                       ),
-                      decoration: _inputDecoration(
-                        'Masukkan nama pelanggan',
-                      ).copyWith(
-                        suffixIcon: const Icon(
-                          CupertinoIcons.person,
-                          color: AppColors.muted,
-                          size: 19,
-                        ),
-                      ),
+                      decoration: _inputDecoration('Masukkan nama pelanggan')
+                          .copyWith(
+                            suffixIcon: const Icon(
+                              CupertinoIcons.person,
+                              color: AppColors.muted,
+                              size: 19,
+                            ),
+                          ),
                     ),
                     if (requiresKtp) ...[
                       const SizedBox(height: 12),
@@ -1484,15 +1502,16 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                           color: AppColors.text,
                           fontSize: 13,
                         ),
-                        decoration: _inputDecoration(
-                          'Masukkan nomor telepon / WhatsApp',
-                        ).copyWith(
-                          suffixIcon: const Icon(
-                            CupertinoIcons.phone,
-                            color: AppColors.muted,
-                            size: 19,
-                          ),
-                        ),
+                        decoration:
+                            _inputDecoration(
+                              'Masukkan nomor telepon / WhatsApp',
+                            ).copyWith(
+                              suffixIcon: const Icon(
+                                CupertinoIcons.phone,
+                                color: AppColors.muted,
+                                size: 19,
+                              ),
+                            ),
                       ),
                     ],
                     const SizedBox(height: 22),
@@ -1563,7 +1582,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                         icon: CupertinoIcons.doc_text_viewfinder,
                         foto: fotoBuktiPembayaran,
                         uploaded: buktiPembayaranTerunggah,
-                        hint: 'Foto atau tangkapan layar bukti pembayaran '
+                        hint:
+                            'Foto atau tangkapan layar bukti pembayaran '
                             'QRIS. Wajib sebelum konfirmasi.',
                         onChanged: (foto) {
                           setState(() => fotoBuktiPembayaran = foto);
@@ -1595,7 +1615,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                         icon: CupertinoIcons.person_crop_rectangle,
                         foto: fotoKtp,
                         uploaded: ktpTerunggah,
-                        hint: 'Foto KTP pelanggan sebagai jaminan sewa '
+                        hint:
+                            'Foto KTP pelanggan sebagai jaminan sewa '
                             'dibawa pulang. Wajib sebelum konfirmasi.',
                         isKtp: true,
                         onChanged: (foto) {
@@ -1650,7 +1671,7 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                             selectedUnit == null
                                 ? '-'
                                 : '${selectedUnit!['nomor']} · '
-                                    '${selectedUnit!['jenis']}',
+                                      '${selectedUnit!['jenis']}',
                           ),
                           _summaryRow('Penyewaan', selectedRental),
                           _summaryRow(
@@ -1658,14 +1679,14 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                             selectedDuration == null
                                 ? '-'
                                 : '$selectedDuration jam'
-                                    '${selectedBonus > 0 ? ' + $selectedBonus mnt' : ''}',
+                                      '${selectedBonus > 0 ? ' + $selectedBonus mnt' : ''}',
                           ),
                           _summaryRow(
                             'Mulai / estimasi selesai',
                             endTime == null
                                 ? '-'
                                 : '${Fmt.clockWib(now)} / '
-                                    '${Fmt.clockWib(endTime)}',
+                                      '${Fmt.clockWib(endTime)}',
                           ),
                           _summaryRow('Pembayaran', selectedPayment),
                           if (selectedPayment == 'Campuran') ...[
@@ -1710,7 +1731,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                       _banner(
                         color: AppColors.warning,
                         icon: CupertinoIcons.exclamationmark_triangle,
-                        text: 'Konfirmasi belum tersedia. Lengkapi: '
+                        text:
+                            'Konfirmasi belum tersedia. Lengkapi: '
                             '${missing.join(', ')}.',
                       ),
                     ],
@@ -1730,16 +1752,16 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                                 saved
                                     ? CupertinoIcons.cloud_upload
                                     : canSubmit
-                                        ? CupertinoIcons.checkmark_circle
-                                        : CupertinoIcons.lock,
+                                    ? CupertinoIcons.checkmark_circle
+                                    : CupertinoIcons.lock,
                                 size: 19,
                               ),
                         label: Text(
                           isSaving
                               ? 'Memproses...'
                               : saved
-                                  ? 'Coba Upload Bukti Lagi'
-                                  : 'Konfirmasi transaksi',
+                              ? 'Coba Upload Bukti Lagi'
+                              : 'Konfirmasi transaksi',
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
@@ -1753,7 +1775,8 @@ class _TransaksiKasirScreenState extends State<TransaksiKasirScreen> {
                     _banner(
                       color: AppColors.cyan,
                       icon: CupertinoIcons.info_circle,
-                      text: 'Pastikan pembayaran diterima. Sesi dan alarm '
+                      text:
+                          'Pastikan pembayaran diterima. Sesi dan alarm '
                           'dimulai setelah transaksi dikonfirmasi.',
                     ),
                   ],

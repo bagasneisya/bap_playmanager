@@ -454,6 +454,10 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
     }
   }
 
+  // =========================================================
+  // EXCEL
+  // =========================================================
+
   Future<void> _saveExcel() async {
     setState(() => isWorking = true);
 
@@ -461,22 +465,56 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
       final d = widget.data;
       final book = Excel.createExcel();
 
-      // Excel.createExcel() membuat Sheet1 sebagai sheet awal.
-      // Gunakan sheet awal itu agar Excel/Google Sheets langsung membuka
-      // halaman yang berisi laporan, bukan lembar kosong.
+      // Gunakan sheet pertama agar file langsung membuka laporan,
+      // bukan lembar kosong bawaan Excel.
       book.rename('Sheet1', 'Laporan Keuangan');
       final sheet = book['Laporan Keuangan'];
       book.setDefaultSheet('Laporan Keuangan');
 
+      // Palet warna mengikuti laporan PDF/pratinjau.
+      final blue = ExcelColor.fromHexString('#087DFF');
+      final ink = ExcelColor.fromHexString('#14243B');
+      final muted = ExcelColor.fromHexString('#6B7A90');
+      final softBlue = ExcelColor.fromHexString('#F1F6FD');
+      final paleGreen = ExcelColor.fromHexString('#EAF7EF');
+      final green = ExcelColor.fromHexString('#15803D');
+      final white = ExcelColor.fromHexString('#FFFFFF');
+
+      // Helper untuk memberi gaya pada alamat sel tertentu.
+      void styleCell(String address, CellStyle style) {
+        sheet.cell(CellIndex.indexByString(address)).cellStyle = style;
+      }
+
+      // Lebar kolom dibuat lega agar nominal dan label tidak terpotong.
+      sheet.setColumnWidth(0, 32);
+      sheet.setColumnWidth(1, 22);
+      sheet.setColumnWidth(2, 22);
+      sheet.setColumnWidth(3, 22);
+
+      // ---------------------------------------------------------
+      // IDENTITAS LAPORAN
+      // ---------------------------------------------------------
+
       sheet.appendRow([TextCellValue('LAPORAN KEUANGAN RENTAL BAP')]);
+      sheet.merge(CellIndex.indexByString('A1'), CellIndex.indexByString('D1'));
+
       sheet.appendRow([TextCellValue('Periode'), TextCellValue(d.periode)]);
       sheet.appendRow([
         TextCellValue('Dicetak'),
         TextCellValue(d.tanggalCetak),
       ]);
       sheet.appendRow([TextCellValue('Admin'), TextCellValue(d.adminEmail)]);
+
       sheet.appendRow([TextCellValue('')]);
-      sheet.appendRow([TextCellValue('Ringkasan'), TextCellValue('Nominal')]);
+
+      // ---------------------------------------------------------
+      // RINGKASAN KEUANGAN
+      // ---------------------------------------------------------
+
+      sheet.appendRow([
+        TextCellValue('RINGKASAN KEUANGAN'),
+        TextCellValue('NOMINAL'),
+      ]);
       sheet.appendRow([
         TextCellValue('Total pemasukan'),
         IntCellValue(d.totalPemasukan),
@@ -486,15 +524,21 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
         IntCellValue(d.totalPengeluaran),
       ]);
       sheet.appendRow([
-        TextCellValue('Total transfer'),
+        TextCellValue('Total transfer saldo'),
         IntCellValue(d.totalTransfer),
       ]);
       sheet.appendRow([
         TextCellValue('Saldo bersih'),
         IntCellValue(d.saldoBersih),
       ]);
+
       sheet.appendRow([TextCellValue('')]);
-      sheet.appendRow([TextCellValue('Rincian pembayaran')]);
+
+      // ---------------------------------------------------------
+      // RINCIAN PEMBAYARAN
+      // ---------------------------------------------------------
+
+      sheet.appendRow([TextCellValue('RINCIAN PEMBAYARAN')]);
       sheet.appendRow([
         TextCellValue('Metode'),
         TextCellValue('Masuk'),
@@ -514,6 +558,23 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
         IntCellValue(d.saldoQRIS),
       ]);
       sheet.appendRow([
+        TextCellValue('TOTAL'),
+        IntCellValue(d.totalPemasukan),
+        IntCellValue(d.totalPengeluaran),
+        IntCellValue(d.saldoBersih),
+      ]);
+
+      sheet.appendRow([TextCellValue('')]);
+
+      // ---------------------------------------------------------
+      // STATISTIK AKTIVITAS
+      // ---------------------------------------------------------
+
+      sheet.appendRow([
+        TextCellValue('STATISTIK AKTIVITAS'),
+        TextCellValue('JUMLAH'),
+      ]);
+      sheet.appendRow([
         TextCellValue('Jumlah transaksi'),
         IntCellValue(d.jumlahTransaksi),
       ]);
@@ -526,8 +587,170 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
         IntCellValue(d.jumlahTransfer),
       ]);
 
-      // Format angka menjadi Rupiah tanpa mengubah nilai sel menjadi teks.
-      const moneyFormat = '"Rp" #,##0';
+      sheet.appendRow([TextCellValue('')]);
+
+      // ---------------------------------------------------------
+      // CATATAN
+      // ---------------------------------------------------------
+
+      sheet.appendRow([
+        TextCellValue(
+          'Catatan: Total transfer saldo merupakan perpindahan saldo '
+          'antara Tunai dan QRIS, bukan pemasukan baru.',
+        ),
+      ]);
+      sheet.merge(
+        CellIndex.indexByString('A23'),
+        CellIndex.indexByString('D23'),
+      );
+
+      // ---------------------------------------------------------
+      // GAYA JUDUL DAN IDENTITAS
+      // ---------------------------------------------------------
+
+      final titleStyle = CellStyle(
+        backgroundColorHex: blue,
+        fontColorHex: white,
+        bold: true,
+        fontSize: 16,
+        horizontalAlign: HorizontalAlign.Center,
+        verticalAlign: VerticalAlign.Center,
+      );
+      styleCell('A1', titleStyle);
+      sheet.setMergedCellStyle(CellIndex.indexByString('A1'), titleStyle);
+      sheet.setRowHeight(0, 32);
+
+      for (final address in ['A2', 'A3', 'A4']) {
+        styleCell(
+          address,
+          CellStyle(
+            fontColorHex: muted,
+            bold: true,
+            verticalAlign: VerticalAlign.Center,
+          ),
+        );
+      }
+
+      for (final address in ['B2', 'B3', 'B4']) {
+        styleCell(
+          address,
+          CellStyle(fontColorHex: ink, verticalAlign: VerticalAlign.Center),
+        );
+      }
+
+      // ---------------------------------------------------------
+      // GAYA HEADER BAGIAN
+      // ---------------------------------------------------------
+
+      final sectionHeaderStyle = CellStyle(
+        backgroundColorHex: blue,
+        fontColorHex: white,
+        bold: true,
+        fontSize: 10,
+        verticalAlign: VerticalAlign.Center,
+      );
+
+      for (final address in ['A6', 'B6', 'A12', 'A18', 'B18']) {
+        styleCell(address, sectionHeaderStyle);
+      }
+
+      // Bagian judul satu baris diberi warna sampai kolom D.
+      for (final address in ['B12', 'C12', 'D12']) {
+        styleCell(address, sectionHeaderStyle);
+      }
+
+      sheet.setRowHeight(5, 22);
+      sheet.setRowHeight(11, 22);
+      sheet.setRowHeight(17, 22);
+
+      // Header rincian pembayaran.
+      for (final address in ['A13', 'B13', 'C13', 'D13']) {
+        styleCell(
+          address,
+          sectionHeaderStyle.copyWith(
+            horizontalAlignVal: address == 'A13'
+                ? HorizontalAlign.Left
+                : HorizontalAlign.Center,
+          ),
+        );
+      }
+      sheet.setRowHeight(12, 24);
+
+      // ---------------------------------------------------------
+      // GAYA BARIS ISI DAN TOTAL
+      // ---------------------------------------------------------
+
+      final normalTextStyle = CellStyle(
+        fontColorHex: ink,
+        verticalAlign: VerticalAlign.Center,
+      );
+
+      for (final address in [
+        'A7',
+        'A8',
+        'A9',
+        'A10',
+        'A14',
+        'A15',
+        'A19',
+        'A20',
+        'A21',
+      ]) {
+        styleCell(address, normalTextStyle);
+      }
+
+      final totalStyle = CellStyle(
+        backgroundColorHex: softBlue,
+        fontColorHex: ink,
+        bold: true,
+        verticalAlign: VerticalAlign.Center,
+      );
+
+      for (final address in ['A16', 'B16', 'C16', 'D16']) {
+        styleCell(address, totalStyle);
+      }
+
+      // Saldo bersih dibuat sedikit lebih menonjol.
+      styleCell(
+        'A10',
+        CellStyle(
+          backgroundColorHex: paleGreen,
+          fontColorHex: green,
+          bold: true,
+          verticalAlign: VerticalAlign.Center,
+        ),
+      );
+      styleCell(
+        'B10',
+        CellStyle(
+          backgroundColorHex: paleGreen,
+          fontColorHex: green,
+          bold: true,
+          horizontalAlign: HorizontalAlign.Right,
+          verticalAlign: VerticalAlign.Center,
+        ),
+      );
+
+      // Baris selang-seling agar rincian mudah dibaca.
+      for (final address in ['A15', 'B15', 'C15', 'D15']) {
+        styleCell(
+          address,
+          CellStyle(
+            backgroundColorHex: softBlue,
+            fontColorHex: ink,
+            verticalAlign: VerticalAlign.Center,
+          ),
+        );
+      }
+
+      // ---------------------------------------------------------
+      // FORMAT NOMINAL RUPIAH
+      // ---------------------------------------------------------
+
+      // Nilai tetap berupa angka, bukan teks "Rp...".
+      // Dengan demikian, pengguna masih bisa melakukan SUM dan rumus Excel.
+      const moneyFormat = '"Rp" #,##0;[Red]-"Rp" #,##0';
+
       for (final address in [
         'B7',
         'B8',
@@ -539,12 +762,42 @@ class _CetakLaporanScreenState extends State<CetakLaporanScreen> {
         'B15',
         'C15',
         'D15',
+        'B16',
+        'C16',
+        'D16',
       ]) {
         final cell = sheet.cell(CellIndex.indexByString(address));
         cell.cellStyle = (cell.cellStyle ?? CellStyle()).copyWith(
           numberFormat: NumFormat.custom(formatCode: moneyFormat),
+          horizontalAlignVal: HorizontalAlign.Right,
+          verticalAlignVal: VerticalAlign.Center,
         );
       }
+
+      // Nomor statistik tetap berbentuk angka biasa, bukan Rupiah.
+      for (final address in ['B19', 'B20', 'B21']) {
+        styleCell(
+          address,
+          CellStyle(
+            fontColorHex: ink,
+            horizontalAlign: HorizontalAlign.Right,
+            verticalAlign: VerticalAlign.Center,
+          ),
+        );
+      }
+
+      // Catatan transfer dibuat menyatu dan dapat membungkus teks.
+      final noteStyle = CellStyle(
+        backgroundColorHex: softBlue,
+        fontColorHex: muted,
+        italic: true,
+        fontSize: 9,
+        textWrapping: TextWrapping.WrapText,
+        verticalAlign: VerticalAlign.Center,
+      );
+      styleCell('A23', noteStyle);
+      sheet.setMergedCellStyle(CellIndex.indexByString('A23'), noteStyle);
+      sheet.setRowHeight(22, 34);
 
       final bytes = book.encode();
       if (bytes == null || bytes.isEmpty) {

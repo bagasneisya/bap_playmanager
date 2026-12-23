@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
 import 'package:pinput/pinput.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -12,38 +12,27 @@ import '../theme/page_style.dart';
 import 'password_strength.dart';
 import 'top_alert.dart';
 
-/// Tahapan proses ubah email.
-enum _EmailStep {
-  /// Belum dimulai.
-  idle,
-
-  /// Menunggu admin menekan tautan di email lama.
-  waitingOld,
-
-  /// Email lama sudah dikonfirmasi; admin boleh mengisi email baru.
-  oldConfirmed,
-
-  /// Menunggu admin menekan tautan di email baru.
-  waitingNew,
-}
+/// Tahapan proses ubah email menggunakan OTP.
+enum _EmailStep { idle, waitingOtp }
 
 /// Bagian "Ubah Email" dan "Ubah Password" yang dipakai bersama oleh
 /// halaman Akun Admin dan Akun Kasir.
 class AccountSecuritySections extends StatefulWidget {
-  const AccountSecuritySections({super.key});
+  final ValueChanged<String>? onEmailChanged;
+
+  const AccountSecuritySections({super.key, this.onEmailChanged});
 
   @override
   State<AccountSecuritySections> createState() =>
       _AccountSecuritySectionsState();
 }
 
-class _AccountSecuritySectionsState extends State<AccountSecuritySections>
-    with WidgetsBindingObserver {
+class _AccountSecuritySectionsState extends State<AccountSecuritySections> {
   static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
-
-  // Konfirmasi email lama berlaku selama 20 menit.
-  static const Duration _oldConfirmValidity = Duration(minutes: 20);
-  static const Duration _pollInterval = Duration(seconds: 4);
+  // Supabase mengirim OTP 8 digit untuk perubahan email dan reset password.
+  static const int _otpCodeLength = 8;
+  static const double _otpBoxWidth = 29;
+  static const double _otpBoxHeight = 54;
 
   // ---------------------------------------------------------
   // STATE UBAH EMAIL
@@ -52,15 +41,14 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
   final TextEditingController emailLamaController = TextEditingController();
   final TextEditingController passwordEmailController = TextEditingController();
   final TextEditingController emailBaruController = TextEditingController();
+  final TextEditingController otpEmailController = TextEditingController();
 
   bool emailOpen = false;
   bool obscurePasswordEmail = true;
   bool emailBusy = false;
   _EmailStep emailStep = _EmailStep.idle;
-
-  Timer? _pollTimer;
-  bool _polling = false;
-  DateTime? _baselineSignIn;
+  int emailResendSeconds = 0;
+  Timer? _emailOtpTimer;
 
   // ---------------------------------------------------------
   // STATE UBAH PASSWORD
@@ -83,12 +71,6 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
       Supabase.instance.client.auth.currentUser?.email ??
       'Email tidak tersedia';
 
-  String get _prefKey =>
-      'admin_email_change_old_verified_at_${SupabaseService.currentUser?.id}';
-
-  String get _baselinePrefKey =>
-      'email_change_old_signin_baseline_${SupabaseService.currentUser?.id}';
-
   // =========================================================
   // SIKLUS HIDUP
   // =========================================================
@@ -96,30 +78,21 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _restoreEmailStep();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _pollTimer?.cancel();
+    _emailOtpTimer?.cancel();
     emailLamaController.dispose();
     passwordEmailController.dispose();
     emailBaruController.dispose();
+    otpEmailController.dispose();
     otpController.dispose();
     _otpTimer?.cancel();
     passwordBaruController.dispose();
     konfirmasiPasswordController.dispose();
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Setelah admin kembali dari Gmail, langsung periksa status konfirmasi.
-    if (state == AppLifecycleState.resumed) {
-      _checkEmailProgress();
-    }
   }
 
   // =========================================================
@@ -137,213 +110,58 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
   }
 
   // =========================================================
-  // UBAH EMAIL
+  // UBAH EMAIL DENGAN OTP
   // =========================================================
 
-  /// Memulihkan tahap terakhir jika admin menutup aplikasi
-  /// saat proses ubah email berjalan.
-  Future<void> _restoreEmailStep() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final user = SupabaseService.currentUser;
-      if (user == null) return;
+  /// Pulihkan tampilan jika aplikasi ditutup ketika OTP email baru menunggu.
+  void _restoreEmailStep() {
+    final pendingEmail = SupabaseService.currentUser?.newEmail;
+    if (pendingEmail == null || pendingEmail.isEmpty) return;
+    emailOpen = true;
+    emailBaruController.text = pendingEmail;
+    emailStep = _EmailStep.waitingOtp;
+  }
 
-      // Jika Supabase masih menyimpan email baru yang menunggu konfirmasi,
-      // pulihkan tahap kedua walaupun aplikasi sempat ditutup.
-      final pendingEmail = user.newEmail;
-      if (pendingEmail != null && pendingEmail.isNotEmpty) {
-        if (!mounted) return;
-        setState(() {
-          emailOpen = true;
-          emailBaruController.text = pendingEmail;
-          emailStep = _EmailStep.waitingNew;
-        });
-        _startPolling();
+  void _startEmailResendTimer() {
+    _emailOtpTimer?.cancel();
+    setState(() => emailResendSeconds = 60);
+    _emailOtpTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
         return;
       }
-
-      final verifiedMillis = prefs.getInt(_prefKey);
-      if (verifiedMillis != null) {
-        final verifiedAt =
-            DateTime.fromMillisecondsSinceEpoch(verifiedMillis);
-        if (DateTime.now().difference(verifiedAt) <= _oldConfirmValidity) {
-          if (!mounted) return;
-          setState(() {
-            emailOpen = true;
-            emailStep = _EmailStep.oldConfirmed;
-          });
-          return;
-        }
-        await prefs.remove(_prefKey);
-      }
-
-      // Pulihkan tahap pertama berdasarkan waktu login terakhir.
-      // Ini membuat proses tetap bisa dilanjutkan setelah aplikasi dibuka ulang.
-      final baselineMillis = prefs.getInt(_baselinePrefKey);
-      if (baselineMillis == null) return;
-
-      final baseline =
-          DateTime.fromMillisecondsSinceEpoch(baselineMillis);
-      final lastSignIn = _parseDate(user.lastSignInAt);
-      final confirmed =
-          lastSignIn != null && lastSignIn.isAfter(baseline);
-
-      if (!mounted) return;
-
-      setState(() {
-        emailOpen = true;
-        emailLamaController.text = user.email ?? '';
-        emailStep = confirmed
-            ? _EmailStep.oldConfirmed
-            : _EmailStep.waitingOld;
-      });
-
-      if (confirmed) {
-        await _saveOldVerified();
+      if (emailResendSeconds <= 1) {
+        timer.cancel();
+        setState(() => emailResendSeconds = 0);
       } else {
-        _baselineSignIn = baseline;
-        _startPolling();
+        setState(() => emailResendSeconds--);
       }
-    } catch (error) {
-      debugPrint('Gagal memulihkan tahap ubah email: $error');
-    }
+    });
   }
 
-  Future<void> _saveBaselineSignIn(DateTime value) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(
-      _baselinePrefKey,
-      value.millisecondsSinceEpoch,
-    );
-  }
-
-  Future<void> _saveOldVerified() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_prefKey, DateTime.now().millisecondsSinceEpoch);
-    await prefs.remove(_baselinePrefKey);
-  }
-
-  Future<void> _clearOldVerified({
-    bool clearBaseline = false,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_prefKey);
-    if (clearBaseline) {
-      await prefs.remove(_baselinePrefKey);
-    }
-  }
-
-  void _startPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(_pollInterval, (_) => _checkEmailProgress());
-  }
-
-  void _stopPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = null;
-  }
-
-  DateTime? _parseDate(String? value) {
-    if (value == null || value.isEmpty) return null;
-    return DateTime.tryParse(value);
-  }
-
-  /// Memeriksa ke server apakah tautan sudah dikonfirmasi.
-  Future<void> _checkEmailProgress({bool manual = false}) async {
-    if (_polling || !mounted) return;
-    if (emailStep != _EmailStep.waitingOld &&
-        emailStep != _EmailStep.waitingNew) {
-      return;
-    }
-
-    _polling = true;
-    try {
-      final response = await SupabaseService.client.auth.getUser();
-      final user = response.user;
-      if (user == null || !mounted) return;
-
-      if (emailStep == _EmailStep.waitingOld) {
-        // Tautan email lama dianggap dikonfirmasi bila waktu login terakhir
-        // akun bertambah setelah tautan dikirim.
-        final lastSignIn = _parseDate(user.lastSignInAt);
-        final baseline = _baselineSignIn;
-        final confirmed = lastSignIn != null &&
-            baseline != null &&
-            lastSignIn.isAfter(baseline);
-
-        if (confirmed) {
-          _stopPolling();
-          await _saveOldVerified();
-          if (!mounted) return;
-          setState(() => emailStep = _EmailStep.oldConfirmed);
-          showSuccess(
-            'Email lama berhasil dikonfirmasi. Silakan isi email baru.',
-          );
-        } else if (manual) {
-          showMessage(
-            'Tautan di email lama belum dikonfirmasi. '
-            'Buka Gmail lalu tekan tautannya.',
-          );
-        }
-      } else if (emailStep == _EmailStep.waitingNew) {
-        final target = emailBaruController.text.trim().toLowerCase();
-        final current = (user.email ?? '').toLowerCase();
-
-        if (target.isNotEmpty && current == target) {
-          _stopPolling();
-          await _clearOldVerified(clearBaseline: true);
-          try {
-            await SupabaseService.client.auth.refreshSession();
-          } catch (error) {
-            debugPrint('Refresh sesi setelah ubah email gagal: $error');
-          }
-          if (!mounted) return;
-          setState(() {
-            emailStep = _EmailStep.idle;
-            emailOpen = false;
-            emailLamaController.clear();
-            passwordEmailController.clear();
-            emailBaruController.clear();
-          });
-          showSuccess('Email akun berhasil diubah menjadi ${user.email}.');
-        } else if (manual) {
-          showMessage(
-            'Tautan di email baru belum dikonfirmasi. '
-            'Buka Gmail lalu tekan tautannya.',
-          );
-        }
-      }
-    } catch (error) {
-      debugPrint('Gagal memeriksa status ubah email: $error');
-      if (manual) showMessage('Gagal memeriksa status. Periksa koneksi.');
-    } finally {
-      _polling = false;
-    }
-  }
-
-  /// Tahap 1: verifikasi email lama + password, lalu kirim tautan
-  /// konfirmasi ke email lama.
-  Future<void> kirimTautanEmailLama() async {
+  /// Tahap 1: cek password akun, lalu minta Supabase mengirim OTP ke email baru.
+  Future<void> kirimOtpEmailBaru() async {
     if (emailBusy) return;
 
-    final emailLama = emailLamaController.text.trim();
-    final password = passwordEmailController.text;
     final user = SupabaseService.currentUser;
+    final emailLama = user?.email ?? '';
+    final password = passwordEmailController.text;
+    final emailBaru = emailBaruController.text.trim();
 
-    if (user == null || user.email == null) {
-      showMessage('Sesi pengguna tidak ditemukan. Silakan login kembali.');
+    if (user == null || emailLama.isEmpty) {
+      showMessage('Sesi akun tidak ditemukan. Silakan login kembali.');
       return;
     }
-    if (emailLama.isEmpty || password.isEmpty) {
-      showMessage('Email lama dan password wajib diisi.');
+    if (password.isEmpty) {
+      showMessage('Masukkan password saat ini.');
       return;
     }
-    if (!_emailRegex.hasMatch(emailLama)) {
-      showMessage('Format email lama tidak valid.');
+    if (emailBaru.isEmpty || !_emailRegex.hasMatch(emailBaru)) {
+      showMessage('Masukkan alamat email baru yang valid.');
       return;
     }
-    if (emailLama.toLowerCase() != user.email!.toLowerCase()) {
-      showMessage('Email lama tidak sesuai dengan akun yang sedang login.');
+    if (emailBaru.toLowerCase() == emailLama.toLowerCase()) {
+      showMessage('Email baru tidak boleh sama dengan email saat ini.');
       return;
     }
 
@@ -351,82 +169,47 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
     FocusScope.of(context).unfocus();
 
     try {
-      // Verifikasi ulang kredensial akun yang sedang aktif.
+      // Verifikasi password dengan login ulang menggunakan akun yang sama.
       await SupabaseService.client.auth.signInWithPassword(
         email: emailLama,
         password: password,
       );
 
-      // Catat waktu login terakhir sebagai pembanding.
-      final fresh = await SupabaseService.client.auth.getUser();
-      _baselineSignIn =
-          _parseDate(fresh.user?.lastSignInAt) ?? DateTime.now();
-      await _saveBaselineSignIn(_baselineSignIn!);
+      // Meminta Supabase mengirim kode perubahan email ke alamat baru.
+      await SupabaseService.updateEmail(newEmail: emailBaru);
 
-      // Kirim tautan konfirmasi ke email lama.
-      await SupabaseService.sendEmailVerificationLink(
-        email: emailLama,
-      );
-
-      // Hapus status konfirmasi lama, tetapi pertahankan baseline baru.
-      await _clearOldVerified();
       if (!mounted) return;
-
-      setState(() => emailStep = _EmailStep.waitingOld);
-      _startPolling();
+      otpEmailController.clear();
+      setState(() => emailStep = _EmailStep.waitingOtp);
+      _startEmailResendTimer();
       showSuccess(
-        'Tautan konfirmasi dikirim ke $emailLama. Buka Gmail lalu tekan tautannya.',
+        'Kode OTP dikirim ke $emailBaru. Masukkan kode untuk menyimpan email baru.',
       );
     } on AuthException catch (error) {
       showMessage(_pesanAuth(error));
     } catch (error) {
-      debugPrint('Gagal mengirim tautan email lama: $error');
-      showMessage('Gagal mengirim tautan. Periksa koneksi dan konfigurasi.');
+      debugPrint('Gagal mengirim OTP perubahan email: $error');
+      showMessage(
+        'Gagal mengirim OTP. Periksa koneksi dan pengaturan email Supabase.',
+      );
     } finally {
       if (mounted) setState(() => emailBusy = false);
     }
   }
 
-  /// Tahap 2: kirim tautan konfirmasi ke email baru.
-  /// Hanya boleh berjalan jika tahap 1 sudah berhasil.
-  Future<void> kirimTautanEmailBaru() async {
+  /// Tahap 2: verifikasi OTP bertipe emailChange dan pastikan email tersimpan.
+  Future<void> verifikasiOtpEmail() async {
     if (emailBusy) return;
 
-    if (emailStep != _EmailStep.oldConfirmed) {
-      showMessage('Konfirmasi email lama terlebih dahulu.');
-      return;
-    }
-
-    // Pastikan konfirmasi email lama belum kedaluwarsa.
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    final millis = prefs.getInt(_prefKey);
-    final valid = millis != null &&
-        DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(millis)) <=
-            _oldConfirmValidity;
-    if (!valid) {
-      await _clearOldVerified(clearBaseline: true);
-      if (!mounted) return;
-      setState(() => emailStep = _EmailStep.idle);
-      showMessage(
-        'Konfirmasi email lama sudah kedaluwarsa. Ulangi dari awal.',
-      );
-      return;
-    }
-
     final emailBaru = emailBaruController.text.trim();
-    final emailLama = SupabaseService.currentUser?.email ?? '';
+    final otp = otpEmailController.text.trim();
 
-    if (emailBaru.isEmpty) {
-      showMessage('Masukkan email baru.');
+    if (emailBaru.isEmpty || !_emailRegex.hasMatch(emailBaru)) {
+      showMessage('Alamat email baru tidak valid.');
       return;
     }
-    if (!_emailRegex.hasMatch(emailBaru)) {
-      showMessage('Format email baru tidak valid.');
-      return;
-    }
-    if (emailBaru.toLowerCase() == emailLama.toLowerCase()) {
-      showMessage('Email baru tidak boleh sama dengan email lama.');
+    if (!RegExp(r'^[0-9]{8}$').hasMatch(otp)) {
+      showMessage('Masukkan 8 digit kode OTP dari email baru.');
       return;
     }
 
@@ -434,39 +217,96 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
     FocusScope.of(context).unfocus();
 
     try {
-      await SupabaseService.updateEmail(
-        newEmail: emailBaru,
+      final verified = await SupabaseService.verifyEmailChangeOtp(
+        email: emailBaru,
+        token: otp,
       );
 
+      final updatedEmail =
+          verified.user?.email ?? SupabaseService.currentUser?.email ?? '';
+
+      if (updatedEmail.toLowerCase() != emailBaru.toLowerCase()) {
+        throw Exception('Email belum berhasil diperbarui.');
+      }
+
       if (!mounted) return;
-      setState(() => emailStep = _EmailStep.waitingNew);
-      _startPolling();
-      showSuccess(
-        'Permintaan perubahan email dikirim. Buka email lama dan email baru, '
-        'lalu tekan tautan konfirmasi yang dikirim Supabase sampai alamat '
-        'email akun berubah.',
-      );
+
+      _emailOtpTimer?.cancel();
+
+      setState(() {
+        emailStep = _EmailStep.idle;
+        emailOpen = false;
+        emailLamaController.clear();
+        passwordEmailController.clear();
+        emailBaruController.clear();
+        otpEmailController.clear();
+        emailResendSeconds = 0;
+      });
+
+      // Beri tahu halaman akun induk agar email pada kartu profil langsung refresh.
+      widget.onEmailChanged?.call(updatedEmail);
+      showSuccess('Email akun berhasil diubah menjadi $updatedEmail.');
+    } on AuthException catch (error) {
+      final message = error.message.toLowerCase();
+
+      if (message.contains('expired') ||
+          message.contains('invalid') ||
+          message.contains('token')) {
+        showMessage('Kode OTP salah atau sudah kedaluwarsa.');
+      } else {
+        showMessage(_pesanAuth(error));
+      }
+    } catch (error) {
+      debugPrint('Gagal memverifikasi OTP email: $error');
+      showMessage('Verifikasi email gagal. Periksa kode dan koneksi internet.');
+    } finally {
+      if (mounted) setState(() => emailBusy = false);
+    }
+  }
+
+  /// Kirim ulang OTP hanya setelah jeda 60 detik.
+  Future<void> kirimUlangOtpEmail() async {
+    if (emailBusy || emailResendSeconds > 0) return;
+
+    final emailBaru = emailBaruController.text.trim();
+    if (emailBaru.isEmpty) return;
+
+    setState(() => emailBusy = true);
+
+    try {
+      await SupabaseService.resendEmailChangeOtp(email: emailBaru);
+
+      if (!mounted) return;
+
+      // Hapus OTP lama supaya kode terbaru yang dimasukkan.
+      otpEmailController.clear();
+      _startEmailResendTimer();
+      showSuccess('Kode OTP baru telah dikirim ke $emailBaru.');
     } on AuthException catch (error) {
       showMessage(_pesanAuth(error));
     } catch (error) {
-      debugPrint('Gagal mengirim tautan email baru: $error');
-      showMessage('Gagal mengirim tautan. Periksa koneksi dan konfigurasi.');
+      debugPrint('Gagal mengirim ulang OTP email: $error');
+      showMessage('Gagal mengirim ulang OTP. Coba beberapa saat lagi.');
     } finally {
       if (mounted) setState(() => emailBusy = false);
     }
   }
 
   Future<void> batalkanUbahEmail() async {
-    _stopPolling();
-    await _clearOldVerified(clearBaseline: true);
+    _emailOtpTimer?.cancel();
+
     if (!mounted) return;
+
     FocusScope.of(context).unfocus();
+
     setState(() {
       emailStep = _EmailStep.idle;
       emailOpen = false;
       emailLamaController.clear();
       passwordEmailController.clear();
       emailBaruController.clear();
+      otpEmailController.clear();
+      emailResendSeconds = 0;
     });
   }
 
@@ -522,6 +362,8 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
 
       if (!mounted) return;
 
+      // Kosongkan kode sebelumnya saat OTP baru dikirim ulang.
+      otpController.clear();
       setState(() => otpSent = true);
       _startResendTimer();
       showSuccess('Kode OTP berhasil dikirim ke $email.');
@@ -548,8 +390,8 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
       showMessage('Sesi tidak ditemukan. Silakan login kembali.');
       return;
     }
-    if (!RegExp(r'^[0-9]{6,8}$').hasMatch(otp)) {
-      showMessage('Masukkan kode OTP dari email Anda.');
+    if (!RegExp(r'^[0-9]{8}$').hasMatch(otp)) {
+      showMessage('Masukkan 8 digit kode OTP dari email Anda.');
       return;
     }
     if (passwordBaru.length < 8) {
@@ -571,14 +413,12 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
 
     try {
       // Verifikasi kode OTP yang dikirim ke email.
-      await SupabaseService.verifyPasswordResetOtp(
-        email: email,
-        token: otp,
-      );
+      await SupabaseService.verifyPasswordResetOtp(email: email, token: otp);
 
       await SupabaseService.updatePassword(newPassword: passwordBaru);
 
       if (!mounted) return;
+
       resetFormPassword();
       setState(() => passwordOpen = false);
       showSuccess('Password berhasil diperbarui.');
@@ -602,6 +442,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
 
   String _pesanAuth(AuthException error) {
     final message = error.message.toLowerCase();
+
     if (message.contains('invalid login credentials')) {
       return 'Email atau password salah.';
     }
@@ -614,7 +455,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
     if (message.contains('rate limit') ||
         message.contains('security purposes') ||
         message.contains('after')) {
-      return 'Tunggu sebentar sebelum meminta tautan lagi.';
+      return 'Tunggu sebentar sebelum meminta kode OTP lagi.';
     }
     if (message.contains('password')) {
       return 'Password tidak memenuhi ketentuan Supabase.';
@@ -622,6 +463,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
     if (message.contains('email')) {
       return 'Email tidak dapat diproses. Periksa alamat email.';
     }
+
     return 'Gagal memperbarui akun: ${error.message}';
   }
 
@@ -654,8 +496,6 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
   // ---------------------------------------------------------
 
   Widget _buildEmailSection() {
-    final busyStep = emailStep != _EmailStep.idle;
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -667,41 +507,43 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
             icon: CupertinoIcons.at,
             title: 'Ubah Email',
             description:
-                'Ganti email akun dengan konfirmasi dua tahap melalui Gmail.',
+                'Verifikasi password lalu masukkan kode OTP dari email baru.',
           ),
           const SizedBox(height: 12),
           if (!emailOpen)
             _primaryButton(
               label: 'Ubah Email',
               icon: CupertinoIcons.mail,
-              onPressed: () => setState(() => emailOpen = true),
+              onPressed: () {
+                emailLamaController.text = emailAktif == 'Email tidak tersedia'
+                    ? ''
+                    : emailAktif;
+                setState(() => emailOpen = true);
+              },
             )
-          else ...[
-            _stepTitle(
-              number: 1,
-              title: 'Konfirmasi email lama',
-              done: emailStep == _EmailStep.oldConfirmed ||
-                  emailStep == _EmailStep.waitingNew,
+          else if (emailStep == _EmailStep.idle) ...[
+            _statusBox(
+              'Masukkan password akun dan alamat email baru. '
+              'Kode OTP akan dikirim ke email baru.',
             ),
-            const SizedBox(height: 10),
-            _buildInputLabel('Email lama'),
+            const SizedBox(height: 12),
+            _buildInputLabel('Email saat ini'),
             const SizedBox(height: PageStyle.labelGap),
             _buildTextField(
               controller: emailLamaController,
-              hint: 'Masukkan email lama',
+              hint: 'Email saat ini',
               icon: CupertinoIcons.mail,
               keyboardType: TextInputType.emailAddress,
-              enabled: emailStep == _EmailStep.idle && !emailBusy,
+              enabled: false,
             ),
             const SizedBox(height: 12),
-            _buildInputLabel('Password'),
+            _buildInputLabel('Password saat ini'),
             const SizedBox(height: PageStyle.labelGap),
             _buildTextField(
               controller: passwordEmailController,
-              hint: 'Masukkan password',
+              hint: 'Masukkan password saat ini',
               icon: CupertinoIcons.lock,
               obscureText: obscurePasswordEmail,
-              enabled: emailStep == _EmailStep.idle && !emailBusy,
               suffix: _visibilityButton(
                 obscurePasswordEmail,
                 () => setState(
@@ -710,39 +552,6 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
               ),
             ),
             const SizedBox(height: 12),
-            if (emailStep == _EmailStep.idle)
-              _primaryButton(
-                label: 'Kirim Tautan ke Email Lama',
-                icon: CupertinoIcons.paperplane,
-                loading: emailBusy,
-                onPressed: kirimTautanEmailLama,
-              )
-            else if (emailStep == _EmailStep.waitingOld) ...[
-              _statusBox(
-                'Tautan konfirmasi sudah dikirim ke email lama. '
-                'Buka Gmail dan tekan tautannya, lalu kembali ke aplikasi.',
-              ),
-              const SizedBox(height: 10),
-              _outlineButton(
-                label: 'Saya sudah konfirmasi, periksa',
-                onPressed: () => _checkEmailProgress(manual: true),
-              ),
-            ] else
-              _statusBox(
-                'Email lama berhasil dikonfirmasi.',
-                success: true,
-              ),
-            const SizedBox(height: 14),
-            Divider(color: AppColors.border.withValues(alpha: 0.9), height: 1),
-            const SizedBox(height: 14),
-            _stepTitle(
-              number: 2,
-              title: 'Email baru',
-              done: false,
-              locked: emailStep == _EmailStep.idle ||
-                  emailStep == _EmailStep.waitingOld,
-            ),
-            const SizedBox(height: 10),
             _buildInputLabel('Email baru'),
             const SizedBox(height: PageStyle.labelGap),
             _buildTextField(
@@ -750,32 +559,100 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
               hint: 'Masukkan email baru',
               icon: CupertinoIcons.mail,
               keyboardType: TextInputType.emailAddress,
-              enabled: emailStep == _EmailStep.oldConfirmed && !emailBusy,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             _primaryButton(
-              label: 'Kirim Link Tautan Pembaruan Email',
+              label: 'Kirim Kode OTP',
               icon: CupertinoIcons.paperplane,
-              loading: emailBusy && emailStep == _EmailStep.oldConfirmed,
-              onPressed: emailStep == _EmailStep.oldConfirmed
-                  ? kirimTautanEmailBaru
-                  : null,
+              loading: emailBusy,
+              onPressed: kirimOtpEmailBaru,
             ),
-            if (emailStep == _EmailStep.waitingNew) ...[
-              const SizedBox(height: 10),
-              _statusBox(
-                'Tautan pembaruan sudah dikirim ke email baru. Buka Gmail '
-                'dan tekan tautannya. Email akun akan berubah otomatis.',
-              ),
-              const SizedBox(height: 10),
-              _outlineButton(
-                label: 'Saya sudah konfirmasi, periksa',
-                onPressed: () => _checkEmailProgress(manual: true),
-              ),
-            ],
             const SizedBox(height: 10),
             _outlineButton(
-              label: busyStep ? 'Batalkan Proses' : 'Tutup',
+              label: 'Batal',
+              onPressed: emailBusy ? null : batalkanUbahEmail,
+            ),
+          ] else ...[
+            _statusBox(
+              'Kode OTP 8 digit telah dikirim ke '
+              '${emailBaruController.text}. Masukkan kode tersebut '
+              'untuk mengonfirmasi perubahan email.',
+            ),
+            const SizedBox(height: 12),
+            _buildInputLabel('Kode OTP'),
+            const SizedBox(height: PageStyle.labelGap),
+            Pinput(
+              controller: otpEmailController,
+              length: _otpCodeLength,
+              enabled: !emailBusy,
+              keyboardType: TextInputType.number,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              separatorBuilder: (index) => const SizedBox(width: 4),
+              defaultPinTheme: PinTheme(
+                width: _otpBoxWidth,
+                height: _otpBoxHeight,
+                textStyle: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+              ),
+              focusedPinTheme: PinTheme(
+                width: _otpBoxWidth,
+                height: _otpBoxHeight,
+                textStyle: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.primary, width: 1.5),
+                ),
+              ),
+              submittedPinTheme: PinTheme(
+                width: _otpBoxWidth,
+                height: _otpBoxHeight,
+                textStyle: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.cyan, width: 1.4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            _primaryButton(
+              label: 'Verifikasi dan Simpan Email',
+              icon: CupertinoIcons.check_mark_circled,
+              loading: emailBusy,
+              onPressed: verifikasiOtpEmail,
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: emailBusy || emailResendSeconds > 0
+                  ? null
+                  : kirimUlangOtpEmail,
+              child: Text(
+                emailResendSeconds > 0
+                    ? 'Kirim ulang OTP (${emailResendSeconds}s)'
+                    : 'Kirim ulang kode OTP',
+                style: PageStyle.caption.copyWith(color: AppColors.cyan),
+              ),
+            ),
+            _outlineButton(
+              label: 'Batalkan Perubahan',
               onPressed: emailBusy ? null : batalkanUbahEmail,
             ),
           ],
@@ -811,7 +688,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
             )
           else if (!otpSent) ...[
             _statusBox(
-              'Kode OTP akan dikirim ke $emailAktif. Masukkan kode tersebut '
+              'Kode OTP 8 digit akan dikirim ke $emailAktif. Masukkan kode tersebut '
               'untuk mengonfirmasi perubahan password.',
             ),
             const SizedBox(height: 12),
@@ -833,7 +710,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
             ),
           ] else ...[
             _statusBox(
-              'Kode OTP sudah dikirim ke $emailAktif. Cek Gmail Anda lalu '
+              'Kode OTP 8 digit sudah dikirim ke $emailAktif. Cek Gmail Anda lalu '
               'masukkan kodenya di bawah.',
             ),
             const SizedBox(height: 12),
@@ -841,14 +718,15 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
             const SizedBox(height: PageStyle.labelGap),
             Pinput(
               controller: otpController,
-              length: 8,
+              length: _otpCodeLength,
               enabled: !passwordBusy,
               keyboardType: TextInputType.number,
               autofillHints: const [AutofillHints.oneTimeCode],
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               separatorBuilder: (index) => const SizedBox(width: 4),
               defaultPinTheme: PinTheme(
-                width: 29,
-                height: 54,
+                width: _otpBoxWidth,
+                height: _otpBoxHeight,
                 textStyle: const TextStyle(
                   color: AppColors.text,
                   fontSize: 20,
@@ -861,8 +739,8 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
                 ),
               ),
               focusedPinTheme: PinTheme(
-                width: 29,
-                height: 54,
+                width: _otpBoxWidth,
+                height: _otpBoxHeight,
                 textStyle: const TextStyle(
                   color: AppColors.text,
                   fontSize: 20,
@@ -875,8 +753,8 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
                 ),
               ),
               submittedPinTheme: PinTheme(
-                width: 29,
-                height: 54,
+                width: _otpBoxWidth,
+                height: _otpBoxHeight,
                 textStyle: const TextStyle(
                   color: AppColors.text,
                   fontSize: 20,
@@ -922,9 +800,8 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
               enabled: !passwordBusy,
               suffix: _visibilityButton(
                 obscurePasswordBaru,
-                () => setState(
-                  () => obscurePasswordBaru = !obscurePasswordBaru,
-                ),
+                () =>
+                    setState(() => obscurePasswordBaru = !obscurePasswordBaru),
               ),
             ),
             PasswordStrengthMeter(controller: passwordBaruController),
@@ -1008,59 +885,9 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
     );
   }
 
-  Widget _stepTitle({
-    required int number,
-    required String title,
-    required bool done,
-    bool locked = false,
-  }) {
-    final color = done
-        ? AppColors.success
-        : locked
-            ? AppColors.muted
-            : AppColors.cyan;
-
-    return Row(
-      children: [
-        Container(
-          width: 20,
-          height: 20,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color.withValues(alpha: 0.15),
-            border: Border.all(color: color),
-          ),
-          child: done
-              ? Icon(CupertinoIcons.check_mark, size: 12, color: color)
-              : Text(
-                  '$number',
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: PageStyle.body.copyWith(
-            fontWeight: FontWeight.w700,
-            color: locked ? AppColors.muted : AppColors.text,
-          ),
-        ),
-        if (locked) ...[
-          const SizedBox(width: 6),
-          const Icon(CupertinoIcons.lock,
-              size: 13, color: AppColors.muted),
-        ],
-      ],
-    );
-  }
-
   Widget _statusBox(String text, {bool success = false}) {
     final color = success ? AppColors.success : AppColors.cyan;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1125,16 +952,22 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
               ? null
               : Icon(icon, color: AppColors.muted, size: 18),
           suffixIcon: suffix,
-          prefixIconConstraints:
-              const BoxConstraints(minWidth: 40, minHeight: 40),
-          suffixIconConstraints:
-              const BoxConstraints(minWidth: 40, minHeight: 40),
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 40,
+            minHeight: 40,
+          ),
+          suffixIconConstraints: const BoxConstraints(
+            minWidth: 40,
+            minHeight: 40,
+          ),
           filled: true,
           fillColor: enabled
               ? AppColors.background
               : AppColors.background.withValues(alpha: 0.5),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12, 
+            vertical: 12,
+          ),
           border: border,
           enabledBorder: border,
           disabledBorder: border,
@@ -1175,7 +1008,7 @@ class _AccountSecuritySectionsState extends State<AccountSecuritySections>
                 width: 14,
                 height: 14,
                 child: CircularProgressIndicator.adaptive(
-strokeWidth: 2,
+                  strokeWidth: 2,
                   valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                 ),
               )
